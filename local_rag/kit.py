@@ -554,7 +554,11 @@ def find_ollama_app():
         for folder in (Path("/Applications"), home() / "Applications"):
             if (folder / "Ollama.app").exists():
                 return folder / "Ollama.app"
-    return None
+        return None
+    # Linux: the ollama binary (installed with https://ollama.com/install.sh, usually run by systemd).
+    found = shutil.which("ollama") or next((path for path in ("/usr/local/bin/ollama", "/usr/bin/ollama")
+                                            if Path(path).is_file()), None)
+    return Path(found) if found else None
 
 
 def start_ollama_app(app):
@@ -563,6 +567,13 @@ def start_ollama_app(app):
         subprocess.Popen([str(app)], creationflags=flags, close_fds=True)
     elif IS_MAC:
         subprocess.run(["open", str(app)], check=False)
+    else:
+        # Linux has no app: run the server in the background (the systemd service, when there is one, is off).
+        log = home() / ".ollama" / "logs" / "local-rag-serve.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "ab") as out:
+            subprocess.Popen([str(app), "serve"], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+                             start_new_session=True, close_fds=True)
 
 
 def start_ollama_server(app):

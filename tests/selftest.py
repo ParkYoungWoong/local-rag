@@ -453,6 +453,7 @@ def library_checks(base):
     check(tr("41. models.json: every model has a format, size, tier and note, and the default is listed"),
           complete and data["default"] in names and len(names) == len(set(names)))
     section = kit.machine_section(Path("/tmp/x"))
+    expected_folder = str(Path("/tmp/x"))
     old_line = "키트 폴더: `/old/kit`"
     import re as _re
     found = [_re.search(r"^(?:Install folder|키트 폴더): `(.+)`$", text, _re.M).group(1) for text in (section, old_line)]
@@ -464,7 +465,7 @@ def library_checks(base):
     check(tr("42. MCP server answers initialize, tools/list and unknown methods; skill section keeps the install folder"),
           initialize["result"]["protocolVersion"] == "2025-06-18" and {tool["name"] for tool in tools["result"]["tools"]}
           == {"search", "list_collections"} and unknown["error"]["code"] == -32601 and note is None
-          and found == ["/tmp/x", "/old/kit"])
+          and found == [expected_folder, "/old/kit"], f"{found} {initialize} {unknown}")
 
 
 def _load_error(loaders, name, data):
