@@ -61,8 +61,8 @@ def memory_gb():
 def machine():
     """CPU type of the PC (not of Python: an x64 Python on a Windows ARM PC still reports the PC's ARM64)."""
     if os.name == "nt":
-        value = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE") or platform.machine()
-        return value.lower()
+        # platform.machine() reports the PC (ARM64) even for an x64 Python running under emulation.
+        return (platform.machine() or os.environ.get("PROCESSOR_ARCHITECTURE") or "").lower()
     value = platform.machine().lower()
     if sys.platform == "darwin" and value == "x86_64" and _run(["sysctl", "-n", "sysctl.proc_translated"]).strip() == "1":
         return "arm64"  # Rosetta

@@ -45,7 +45,7 @@ How it behaves:
 - On Windows, long paths (over 260 characters) are opened with the `\\?\` prefix.
 - Models named `openai:<name>` are embedded by an OpenAI-compatible server (`openai_base_url` in `config.json`, key from the environment variable in `openai_api_key_env`, default `OPENAI_API_KEY`) instead of Ollama.
 - Each collection embeds documents and questions with the model it was made with (`metadata.model`). The input formats per model are `query` and `document` in `models.json` (`{question}`, `{instruction}`, `{title}`, `{text}`); models not listed there are used without a format.
-- On Windows, output read through a pipe (AI tool terminals) is UTF-8.
+- On Windows, output read through a pipe (AI tool terminals) is UTF-8. Console programs that expect the console code page show such output garbled (`local-rag list | more`, or a capture in Windows PowerShell 5.1); run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first in PowerShell, or use `--json` and read it as UTF-8.
 - `index` (except `--dry-run`) runs one at a time per collection. Running the same command again attaches to the running job and shows its progress and result; with different options it starts after the running job. A job that stopped halfway continues where it left off. Locks and logs are in `indexes/.jobs/`. Output starts with `[job start]` and ends with `[job end] ok` or `[job end] failed (exit code N)`.
 - When read through a pipe, progress is printed every 10% or 15 seconds, and a 'still running' line after 30 seconds of silence (so AI tools do not think the command hung).
 - Searching a collection that is being indexed skips the auto refresh and uses the index made so far.

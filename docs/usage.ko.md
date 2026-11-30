@@ -45,7 +45,7 @@ local-rag check
 - Windows에서는 긴 경로(260자 초과)도 `\\?\` 접두사로 엽니다.
 - `openai:<이름>` 모양의 모델은 Ollama 대신 OpenAI 호환 서버(`config.json`의 `openai_base_url`, 키는 `openai_api_key_env`에 적힌 환경 변수, 기본 `OPENAI_API_KEY`)가 임베딩을 만듭니다.
 - 컬렉션마다 만들 때 쓴 모델(`metadata.model`)로 문서와 질문을 임베딩합니다. 모델마다 입력 형식은 `models.json`의 `query`, `document`에 있고(`{question}`, `{instruction}`, `{title}`, `{text}`), 목록에 없는 모델은 형식 없이 씁니다.
-- Windows에서 출력을 파이프로 받으면(AI 도구의 터미널 등) UTF-8로 씁니다.
+- Windows에서 출력을 파이프로 받으면(AI 도구의 터미널 등) UTF-8로 씁니다. 콘솔 코드 페이지를 기대하는 프로그램에서는 글자가 깨져 보입니다(`local-rag list | more`, Windows PowerShell 5.1에서 출력을 변수로 받을 때). PowerShell에서는 먼저 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`을 실행하거나, `--json` 출력을 UTF-8로 읽으세요.
 - `index`(`--dry-run` 제외)는 컬렉션마다 한 번에 하나만 돕니다. 같은 명령을 다시 실행하면 진행 중인 작업에 이어 붙어 진행 상황과 결과를 보여 주고, 옵션이 다르면 앞 작업이 끝난 뒤 시작합니다. 앞 작업이 중간에 꺼졌으면 이어서 진행합니다. 잠금과 기록은 `indexes/.jobs/`에 있고, 출력은 `[job start]`로 시작해 `[job end] ok` 또는 `[job end] failed (exit code N)`로 끝납니다.
 - 파이프로 읽을 때 진행률은 10%마다 또는 15초마다 한 줄씩 쓰고, 출력이 30초 넘게 없으면 '아직 진행 중' 줄을 씁니다(AI 도구가 멈춘 명령으로 보지 않게).
 - 색인 중인 컬렉션을 검색하면 자동 갱신을 건너뛰고 지금까지 만든 색인으로 찾습니다.
