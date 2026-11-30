@@ -36,5 +36,6 @@
   "expected {expected}, actual {actual}": "예상 {expected}, 실제 {actual}",
   "local-rag self-test": "local-rag 자체 시험",
   "Result: {passed} passed, {failed} failed": "결과: {passed}개 통과, {failed}개 실패",
-  "45. Version: X.Y.Z, the same as the top of CHANGELOG.md and the installed copy; versions compare as numbers": "45. 버전: X.Y.Z 형식이고 CHANGELOG.md 맨 위, 설치된 복사본과 같으며, 버전은 숫자로 비교"
+  "45. Version: X.Y.Z, the same as the top of CHANGELOG.md and the installed copy; versions compare as numbers": "45. 버전: X.Y.Z 형식이고 CHANGELOG.md 맨 위, 설치된 복사본과 같으며, 버전은 숫자로 비교",
+  "46. Every command has a description and every option a help text in --help": "46. --help에서 모든 명령에 설명이, 모든 옵션에 도움말이 있음"
 }

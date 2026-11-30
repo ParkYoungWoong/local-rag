@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "4.0.0"
+TOOL_VERSION = "4.0.1"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -1435,71 +1435,87 @@ def build_parser():
     common.add_argument("--debug", action="store_true", help=tr("show the traceback when an error occurs"))
     commands = parser.add_subparsers(dest="command", required=True)
 
-    scan = commands.add_parser("scan", parents=[common], help=tr("show the target files and estimated time without saving"))
-    scan.add_argument("path")
-    scan.add_argument("--ext")
-    scan.add_argument("--exclude", action="append")
-    scan.add_argument("--model")
+    def command(name, text):
+        return commands.add_parser(name, parents=[common], help=text, description=text)
 
-    index = commands.add_parser("index", parents=[common], help=tr("create or update a collection"))
-    index.add_argument("path", nargs="?")
-    index.add_argument("--name")
-    index.add_argument("--desc")
-    index.add_argument("--ext")
-    index.add_argument("--exclude", action="append")
-    index.add_argument("--file", action="append")
-    index.add_argument("--only", action="append")
-    index.add_argument("--rebuild", action="store_true")
-    index.add_argument("--prune", action="store_true")
-    index.add_argument("--dry-run", action="store_true")
-    index.add_argument("--auto-refresh", choices=("on", "off"))
+    as_json = tr("print as JSON (for scripts and other programs)")
+    extensions = tr("file extensions to include, separated by commas (default: every supported type, such as .md,.pdf)")
+    excluded = tr("skip files and folders that match this pattern (can be given several times)")
+    collection = tr("collection name (see local-rag list)")
+
+    scan = command("scan", tr("show the target files and estimated time without saving"))
+    scan.add_argument("path", help=tr("document folder to look at"))
+    scan.add_argument("--ext", help=extensions)
+    scan.add_argument("--exclude", action="append", help=excluded)
+    scan.add_argument("--model", help=tr("embedding model to estimate the time with (default: the default model)"))
+
+    index = command("index", tr("create or update a collection"))
+    index.add_argument("path", nargs="?", help=tr("document folder (leave it out and give --name to refresh an existing "
+                                                  "collection)"))
+    index.add_argument("--name", help=tr("collection name (default: project-folder-hash, such as memo1-wiki-3f9a)"))
+    index.add_argument("--desc", help=tr("what the collection holds, shown in the list and to AI tools"))
+    index.add_argument("--ext", help=extensions)
+    index.add_argument("--exclude", action="append", help=excluded)
+    index.add_argument("--file", action="append", help=tr("re-embed only these files (paths in the source folder, separated "
+                                                          "by commas or given several times)"))
+    index.add_argument("--only", action="append", help=tr("re-embed only files that match this pattern (can be given several "
+                                                          "times)"))
+    index.add_argument("--rebuild", action="store_true", help=tr("embed every file again"))
+    index.add_argument("--prune", action="store_true", help=tr("also remove files that are gone from the source folder when "
+                                                               "more than half are gone"))
+    index.add_argument("--dry-run", action="store_true", help=tr("only show what would change, without saving"))
+    index.add_argument("--auto-refresh", choices=("on", "off"), help=tr("pick up changed files before each search (on) "
+                                                                        "or not (off)"))
     index.add_argument("--model", help=tr("embedding model (for a new collection, or to rebuild an existing one with another model)"))
 
-    search = commands.add_parser("search", parents=[common], help=tr("find chunks close to a question"))
-    search.add_argument("question")
+    search = command("search", tr("find chunks close to a question"))
+    search.add_argument("question", help=tr("the question, in plain words"))
     target = search.add_mutually_exclusive_group(required=True)
-    target.add_argument("--name")
-    target.add_argument("--all", action="store_true")
-    search.add_argument("-k", type=int, default=5)
+    target.add_argument("--name", help=tr("collection to search"))
+    target.add_argument("--all", action="store_true", help=tr("search every collection"))
+    search.add_argument("-k", type=int, default=5, help=tr("number of results (default 5)"))
     refresh = search.add_mutually_exclusive_group()
-    refresh.add_argument("--refresh", action="store_true")
-    refresh.add_argument("--no-refresh", action="store_true")
-    search.add_argument("--json", action="store_true")
+    refresh.add_argument("--refresh", action="store_true", help=tr("pick up changed files first, even when auto refresh is "
+                                                                   "off"))
+    refresh.add_argument("--no-refresh", action="store_true", help=tr("search without picking up changed files first"))
+    search.add_argument("--json", action="store_true", help=as_json)
 
-    listing = commands.add_parser("list", parents=[common], help=tr("list collections"))
-    listing.add_argument("--json", action="store_true")
+    listing = command("list", tr("list collections"))
+    listing.add_argument("--json", action="store_true", help=as_json)
 
-    move = commands.add_parser("move", parents=[common], help=tr("set the new path after moving a source folder"))
-    move.add_argument("name")
-    move.add_argument("path")
-    move.add_argument("--yes", action="store_true")  # accepted; move runs without it
-    move.add_argument("--plan", action="store_true")
-    move.add_argument("--force", action="store_true")
+    move = command("move", tr("set the new path after moving a source folder"))
+    move.add_argument("name", help=collection)
+    move.add_argument("path", help=tr("the folder's new location"))
+    move.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)  # accepted; move runs without it
+    move.add_argument("--plan", action="store_true", help=tr("only show what would change"))
+    move.add_argument("--force", action="store_true", help=tr("change it even when no file in the new folder has the same "
+                                                              "content"))
 
-    remove = commands.add_parser("remove", parents=[common], help=tr("remove a collection (source documents stay)"))
-    remove.add_argument("name")
-    remove.add_argument("--yes", action="store_true")
-    remove.add_argument("--plan", action="store_true")
+    remove = command("remove", tr("remove a collection (source documents stay)"))
+    remove.add_argument("name", help=collection)
+    remove.add_argument("--yes", action="store_true", help=tr("remove without asking"))
+    remove.add_argument("--plan", action="store_true", help=tr("only show what would be removed"))
 
-    models = commands.add_parser("models", parents=[common], help=tr("available and downloaded embedding models"))
+    models = command("models", tr("available and downloaded embedding models"))
     models.add_argument("--add", metavar=tr("MODEL"),
                         help=tr("download a model (uses the offline bundle file if there is one)"))
     models.add_argument("--default", action="store_true", help=tr("with --add, make it the default model"))
     models.add_argument("--recommend", action="store_true", help=tr("recommend a model for this PC"))
-    models.add_argument("--json", action="store_true")
+    models.add_argument("--json", action="store_true", help=as_json)
 
-    commands.add_parser("check", parents=[common], help=tr("check the installation on this PC"))
+    command("check", tr("check the installation on this PC"))
 
-    evaluate = commands.add_parser("eval", parents=[common], help=tr("measure how well embedding models find documents"))
+    evaluate = command("eval", tr("measure how well embedding models find documents"))
     evaluate.add_argument("--set", action="append",
                           help=tr("evaluation set: ko, en, or a folder with docs/ and questions.json (default: ko and en)"))
     evaluate.add_argument("--models", help=tr("models separated by commas, or 'catalog' for every listed model "
                                               "(default: the default model)"))
-    evaluate.add_argument("-k", type=int, default=5)
-    evaluate.add_argument("--json", action="store_true")
+    evaluate.add_argument("-k", type=int, default=5, help=tr("a question counts as found when the right document is in "
+                                                             "the first K results (default 5)"))
+    evaluate.add_argument("--json", action="store_true", help=as_json)
     evaluate.add_argument("--save", help=tr("also write the results to this JSON file"))
 
-    commands.add_parser("mcp", parents=[common], help=tr("run the MCP server over stdio (for MCP apps)"))
+    command("mcp", tr("run the MCP server over stdio (for MCP apps)"))
     for name, text in (("install", tr("install or update local-rag on this PC (see `local-rag install --help`)")),
                        ("uninstall", tr("remove local-rag from this PC")),
                        ("update", tr("install the latest local-rag, keeping settings and collections")),

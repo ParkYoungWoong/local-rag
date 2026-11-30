@@ -498,6 +498,31 @@ def version_checks():
           f"{rag.TOOL_VERSION} {top and top.group(1)} {compared}")
 
 
+def help_checks():
+    import argparse
+    missing = []
+
+    def walk(parser, path):
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub in action.choices.items():
+                    if sub.add_help and not sub.description:
+                        missing.append(" ".join(path + [name]))
+                    walk(sub, path + [name])
+            elif action.help is None:
+                missing.append(" ".join(path + [action.option_strings[0] if action.option_strings else action.dest]))
+
+    walk(rag.build_parser(), ["local-rag"])
+    walk(kit.build_parser(), ["local-rag"])
+    texts = []
+    for parser in (rag.build_parser(), kit.build_parser()):
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                texts += [sub.format_help() for sub in action.choices.values() if sub.add_help]
+    check(tr("46. Every command has a description and every option a help text in --help"), not missing and texts,
+          ", ".join(missing))
+
+
 def _load_error(loaders, name, data):
     try:
         loaders.load(name, data)
@@ -554,6 +579,7 @@ def main():
         library_checks(base)
         install_folder_checks(base)
         version_checks()
+        help_checks()
     finally:
         shutil.rmtree(base, ignore_errors=True)
     failed = RESULTS.count(False)

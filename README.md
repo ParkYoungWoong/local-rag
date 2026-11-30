@@ -176,10 +176,6 @@ local-rag check            # what is installed and what to fix
 local-rag uninstall --yes  # removes the command, skills and MCP entries; keeps Ollama, models and ~/.local-rag
 ```
 
-## Coming from github-copilot-local-rag
-
-local-rag is the successor of the [github-copilot-local-rag](https://github.com/ParkYoungWoong/github-copilot-local-rag) kit. Installing local-rag on a PC with the kit takes it over: the `rag` command, its skill and its auto-approve rules are replaced by local-rag's, its collections and model choice are copied, and the old folder is left as it is so you can delete it when you are done. Project instructions that still say `rag search` keep working, because the skill runs them with `local-rag`.
-
 ## Privacy and security
 
 - Indexing and embedding run on your PC. Passages that a search returns are sent to your AI tool's service as part of the conversation, so do not index documents that must not go there.

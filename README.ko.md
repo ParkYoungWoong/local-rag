@@ -176,10 +176,6 @@ local-rag check            # 설치 상태와 고칠 것
 local-rag uninstall --yes  # 명령, 스킬, MCP 설정을 지움. Ollama, 모델, ~/.local-rag는 남김
 ```
 
-## github-copilot-local-rag를 쓰던 경우
-
-local-rag는 [github-copilot-local-rag](https://github.com/ParkYoungWoong/github-copilot-local-rag) 키트를 잇는 라이브러리입니다. 키트가 설치된 PC에 local-rag를 설치하면 키트를 인계합니다. `rag` 명령, 키트의 스킬, 자동 승인 규칙을 local-rag의 것으로 바꾸고, 컬렉션과 모델 선택을 복사해 옵니다. 예전 폴더는 그대로 두므로 확인한 뒤 지우면 됩니다. 프로젝트 지침에 남은 `rag search`는 스킬이 `local-rag`로 바꿔 실행하므로 그대로 동작합니다.
-
 ## 개인정보와 보안
 
 - 색인과 임베딩은 내 PC에서만 동작합니다. 검색으로 찾은 조각은 대화에 포함되어 AI 도구의 서버로 전달되니, AI 서비스에 보내면 안 되는 문서는 색인하지 않습니다.
