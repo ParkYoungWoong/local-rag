@@ -10,6 +10,20 @@
 # prints the install plan when it runs inside an AI tool; add --yes to install.
 # This file is ASCII only on purpose: Windows PowerShell 5.1 reads files without a BOM in the local code page.
 
+function Test-LocalRagPython([string]$Path, [string]$Check) {
+    # Native commands that write to stderr must not stop the script, so errors are not turned into exceptions here.
+    $Previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $Out = & $Path -c $Check 2>$null
+        return ($LASTEXITCODE -eq 0 -and "$Out".Trim() -eq 'ok')
+    } catch {
+        return $false
+    } finally {
+        $ErrorActionPreference = $Previous
+    }
+}
+
 function Get-LocalRagSetup {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -46,7 +60,8 @@ function Get-LocalRagSetup {
         }
 
         # 2. Python: 64-bit x64 (sqlite-vec ships x64 Windows files only; x64 Python also runs on ARM PCs).
-        $Check = 'import sys, sqlite3, sysconfig; assert sys.version_info >= (3, 10); assert sysconfig.get_platform().endswith("amd64"); c = sqlite3.connect(":memory:"); c.enable_load_extension(True); print("ok")'
+        # Only single quotes inside: Windows PowerShell 5.1 drops embedded double quotes from native arguments.
+        $Check = 'import sys, sqlite3, sysconfig; assert sys.version_info >= (3, 10); assert sysconfig.get_platform().endswith(''amd64''); c = sqlite3.connect('':memory:''); c.enable_load_extension(True); print(''ok'')'
         $Candidates = @(Join-Path $InstallHome 'python\python.exe')
         $Candidates += @(Get-ChildItem -Path "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:LOCALAPPDATA\Python\pythoncore-3*\python.exe", "$env:ProgramFiles\Python3*\python.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
         $OnPath = Get-Command python -ErrorAction SilentlyContinue
@@ -56,10 +71,7 @@ function Get-LocalRagSetup {
         $Python = $null
         foreach ($Candidate in $Candidates) {
             if (-not $Candidate -or -not (Test-Path $Candidate) -or $Candidate -like '*\WindowsApps\*') { continue }
-            try {
-                $Out = & $Candidate -c $Check 2>$null
-                if ($LASTEXITCODE -eq 0 -and "$Out".Trim() -eq 'ok') { $Python = $Candidate; break }
-            } catch { }
+            if (Test-LocalRagPython $Candidate $Check) { $Python = $Candidate; break }
         }
         if (-not $Python) {
             $Asset = "cpython-$PbsVersion+$PbsTag-x86_64-pc-windows-msvc-install_only.tar.gz"
@@ -83,8 +95,7 @@ function Get-LocalRagSetup {
             if ($LASTEXITCODE -ne 0) { throw 'could not unpack the portable Python (tar.exe failed)' }
             if ($Archive -ne $Carried) { Remove-Item -Force $Archive }
             $Python = Join-Path $Target 'python.exe'
-            $Out = & $Python -c $Check 2>$null
-            if ($LASTEXITCODE -ne 0 -or "$Out".Trim() -ne 'ok') { throw 'the portable Python cannot load SQLite extensions on this PC' }
+            if (-not (Test-LocalRagPython $Python $Check)) { throw 'the portable Python cannot load SQLite extensions on this PC' }
         }
 
         return [pscustomobject]@{ Python = $Python; Source = $Source; Work = $Work; Home = $InstallHome; Repo = $Repo; Branch = $Branch }

@@ -41,7 +41,7 @@ Do not rely on a question tool (choice dialogs). Write the question in your answ
 
 The install scripts find a Python 3.10+ that can load SQLite extensions, or download a portable Python into `~/.local-rag/python` (no administrator rights), then run the installer. When they run without a terminal (as in AI tools) and without `--yes`, they only print the plan.
 
-1. Get the plan (changes nothing):
+1. Get the plan. It changes no settings; the only thing it may leave behind is a portable Python in `~/.local-rag/python` when the PC has no suitable Python (needed to run the installer):
    - macOS, Linux: `sh install.sh` in this folder, or `curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh` when there is no copy.
    - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File install.ps1` in this folder, or `irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1 | iex` when there is no copy.
    - If local-rag is already installed: `local-rag install`.
