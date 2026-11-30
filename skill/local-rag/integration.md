@@ -8,15 +8,14 @@ Write the instructions in the language of the project (the language its README o
 ## First
 
 - Check that `local-rag list` runs. If it does not, follow the common rules in SKILL.md and stop.
-- Never put these into a project: copies of local-rag's code or indexes (`.db`), code that calls Ollama or sqlite-vec directly, or settings with this PC's absolute paths.
+- Never put these into a project: copies of local-rag's code or indexes (`.db`), code that calls Ollama or sqlite-vec directly, or settings with this PC's absolute paths. `local-rag.json` (written by `local-rag index`) is the one local-rag file that belongs in the project: it has only names, relative folders and models.
 
 ## Apply to a project
 
 1. Find the document folders. Look in the open folder for folders such as `docs`, `wiki`, `manual`, `policies`, `문서`, `규정` that hold documents (`.md`, `.txt`, `.docx`, `.pptx`, `.xlsx`, `.hwpx`, `.html`, `.pdf`), and leave out source code, build output and dependency folders.
    - If there are several candidates, show the folders and file counts in a table and let the user choose.
    - If there are none, ask which documents to use.
-2. For each chosen folder, create a collection with job 1 of SKILL.md. If a collection for the same folder exists, only refresh it. Use the suggested name ('project-folder-hash').
-   - If the project's instruction file or a skill already names a collection (a teammate applied it first), use that name with `--name` instead of the suggestion, so the same instructions work on every PC.
+2. If the project already has `local-rag.json` (a teammate applied it first), run `local-rag sync` instead: it makes the same collections with the same names and models. Otherwise, for each chosen folder, create a collection with job 1 of SKILL.md (it writes `local-rag.json`). If a collection for the same folder exists, only refresh it. Use the suggested name ('project-folder-hash').
 3. Put the usage into the project instructions. The request is the confirmation: add it without asking, then say what you added.
    - Add it to `AGENTS.md` at the top of the open folder (create it if missing). GitHub Copilot, Codex, Cursor and others read this file.
    - Claude Code reads only `CLAUDE.md`. If `CLAUDE.md` exists, add the same block there too (skip it when it already imports `@AGENTS.md`). If it does not exist, create a `CLAUDE.md` with the single line `@AGENTS.md`.
@@ -36,7 +35,7 @@ Write the instructions in the language of the project (the language its README o
 4. Run `local-rag search` with a question the documents answer, and show that it finds it.
 5. Tell the user briefly:
    - The instructions apply from a new chat.
-   - The instruction files and documents can go into the repository, but indexes are made on each PC. Teammates install local-rag on their PC and ask "/local-rag apply local RAG to this project" in this project, which creates a collection with the same name.
+   - Commit `local-rag.json` with the instruction files and documents; indexes are made on each PC. Teammates (or a server) install local-rag and run `local-rag sync` in the project, or ask "/local-rag set up the RAG of this project", which makes the same collections.
 
 ## Build an example
 

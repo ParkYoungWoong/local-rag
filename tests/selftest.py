@@ -498,6 +498,47 @@ def version_checks():
           f"{rag.TOOL_VERSION} {top and top.group(1)} {compared}")
 
 
+def project_checks(base):
+    import project
+    root = base / "project-pure"
+    (root / "docs").mkdir(parents=True)
+    found = root / "local-rag.json"
+    found.write_text('{"collections": []}', encoding="utf-8")
+    inside = project.entry_folder(found, {"path": "docs"}) == (root / "docs").resolve()
+    refused = []
+    for value in ("../outside", "/etc", "C:/Windows", "docs/../../outside", ""):
+        try:
+            project.entry_folder(found, {"path": value})
+            refused.append(False)
+        except project.ProjectFileError:
+            refused.append(True)
+    live = {"/live", "/new"}
+    entries = [{"id": "a1", "name": "wiki", "model": "m", "folder": "/new"},
+               {"id": "b2", "name": "gone", "model": "m", "folder": "/missing"}]
+
+    def decide(collections):
+        result = project.plan_sync(entries, collections, lambda one, two: bool(one) and one == two,
+                                   lambda folder: folder in live)
+        first = result[0]
+        return first["action"], first["move_from"], first["rebuild"], result[1]["action"]
+
+    cases = [
+        decide([]),
+        decide([{"name": "wiki", "id": "a1", "source": "/new", "model": "m"}]),
+        decide([{"name": "wiki", "id": "a1", "source": "/old", "model": "m"}]),
+        decide([{"name": "wiki", "id": "a1", "source": "/live", "model": "m"}]),
+        decide([{"name": "wiki", "id": "zz", "source": "/other", "model": "m"}]),
+        decide([{"name": "wiki", "id": "a1", "source": "/new", "model": "other"}]),
+        decide([{"name": "wiki", "id": None, "source": "/old", "model": "m"}]),
+    ]
+    expected = [("create", None, False, "folder-missing"), ("update", None, False, "folder-missing"),
+                ("move", "/old", False, "folder-missing"), ("copy-in-use", None, False, "folder-missing"),
+                ("name-taken", None, False, "folder-missing"), ("update", None, True, "folder-missing"),
+                ("move", "/old", False, "folder-missing")]
+    check(tr("50. local-rag.json: paths outside the project are refused; sync decides create, update, move, copy in "
+             "use, name taken and rebuild"), inside and all(refused) and cases == expected, f"{refused} {cases}")
+
+
 def help_checks():
     import argparse
     missing = []
@@ -529,6 +570,48 @@ def _load_error(loaders, name, data):
     except loaders.LoadError as error:
         return error
     return None
+
+
+def project_end_to_end(base):
+    """local-rag.json: index writes it, sync reconnects a project cloned again elsewhere and makes it on another PC."""
+    run = Runner(base / "project-indexes")
+    first = base / "project-a"
+    (first / ".git").mkdir(parents=True)
+    write(first / "docs" / "휴가 안내.md", "# 휴가 안내\n\n입사 첫해 연차는 11일입니다.\n")
+    write(first / "docs" / "출장 규정.md", "# 출장 규정\n\n국내 출장 일비는 3만 원입니다.\n")
+    code, output = run("index", str(first / "docs"), "--desc", "project test")
+    try:
+        written = json.loads((first / "local-rag.json").read_text(encoding="utf-8"))
+        entry = written["collections"][0]
+    except (OSError, ValueError, KeyError, IndexError):
+        written, entry = None, {}
+    item = collection(run, entry.get("name", "")) or {}
+    check(tr("47. index writes the collection into the project's local-rag.json (id, name, relative path, model)"),
+          code == 0 and entry.get("path") == "docs" and entry.get("id") and item.get("id") == entry.get("id")
+          and entry.get("model") == item.get("model"), output + json.dumps(written, ensure_ascii=False))
+    second = base / "project-b"
+    shutil.copytree(first, second)
+    shutil.rmtree(first)
+    before = (second / "local-rag.json").read_text(encoding="utf-8")
+    code, output = run("sync", str(second))
+    code2, dry = run("index", "--name", entry.get("name", "x"), "--dry-run")
+    moved = collection(run, entry.get("name", "")) or {}
+    check(tr("48. local-rag sync connects the collection to the project cloned again at another path, without "
+             "embedding again"),
+          code == 0 and Path(moved.get("source", "")) == (second / "docs").resolve() and moved.get("id") == entry.get("id")
+          and "다시 임베딩할 파일: 0개" in dry and (second / "local-rag.json").read_text(encoding="utf-8") == before,
+          output + dry)
+    other = Runner(base / "project-indexes-other-pc")
+    code, output = other("sync", str(second))
+    made = collection(other, entry.get("name", "")) or {}
+    plain = base / "project-c"
+    (plain / ".git").mkdir(parents=True)
+    write(plain / "docs" / "메모.md", "# 메모\n\n회의실 예약은 사내 포털에서 합니다.\n")
+    code2, output2 = other("index", str(plain / "docs"), "--no-project-file")
+    check(tr("49. local-rag sync on another PC makes the same collection (same name and id); --no-project-file writes "
+             "nothing"),
+          code == 0 and made.get("id") == entry.get("id") and made.get("files") == 2 and code2 == 0
+          and not (plain / "local-rag.json").exists(), output + output2)
 
 
 def mcp_end_to_end(base):
@@ -574,12 +657,14 @@ def main():
         if not only_pure:
             end_to_end(base)
             mcp_end_to_end(base)
+            project_end_to_end(base)
             job_checks(base)
         pure_checks(base)
         library_checks(base)
         install_folder_checks(base)
         version_checks()
         help_checks()
+        project_checks(base)
     finally:
         shutil.rmtree(base, ignore_errors=True)
     failed = RESULTS.count(False)

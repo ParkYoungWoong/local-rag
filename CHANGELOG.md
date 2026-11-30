@@ -2,6 +2,17 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 4.1.0 - 2026-12-01
+
+Projects carry their collections as a small `local-rag.json`, so a teammate, a server or a fresh clone gets the same collections without copying indexes.
+
+- `local-rag index` writes the collection into `local-rag.json` at the project root (id, name, folder relative to the project, description, model, indexing options). `--no-project-file` leaves it alone.
+- `local-rag sync` makes the collections in `local-rag.json` on this PC: it creates missing ones with the same name and model (downloading the model), connects a collection to a project cloned again at another path without embedding again, rebuilds it when the model changed, and picks up changed files. `--plan` only shows what it would do.
+- Each collection has an id that survives renames, moves and model changes. `local-rag list --json` shows it.
+- `local-rag index <folder>` on a folder listed in `local-rag.json` uses its name and model, and reconnects the collection when the project was cloned again.
+- Searching a collection that is missing but listed in the project's `local-rag.json` suggests `local-rag sync`.
+- The offline bundle guide says how to update or add models later. README: a clearer guide for company networks without internet.
+
 ## 4.0.1 - 2026-12-01
 
 - `--help` describes every command and every option (in Korean too). The `--yes` that `update` and `move` no longer need is hidden from it.

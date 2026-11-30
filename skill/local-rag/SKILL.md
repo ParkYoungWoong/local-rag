@@ -16,7 +16,7 @@ This skill works the same in Claude Code, GitHub Copilot, Codex, Gemini CLI and 
 - Older project instructions may say `rag search ...` or `rag index ...` (the command of the older github-copilot-local-rag kit). Run the same thing with `local-rag` instead.
 - When you need a confirmation, do not rely on a question tool (choice dialogs). Write the question in your answer and end your turn; continue when the user replies. If a question tool says the user cannot answer, treat it as not confirmed.
 - `local-rag remove` deletes an index: show it with `--plan`, get a confirmation, then run it with `--yes`. Always pass `--plan` or `--yes` to it, because without them a terminal that looks interactive (such as VS Code's) asks a question and waits.
-- When the user names a folder ("the docs collection"), pick the collection from `local-rag list` whose source folder is that folder in the open project. Collection names look like 'project-folder-hash', so they differ from the folder name.
+- If the open project has a `local-rag.json` (at its root), the collections listed there are this project's: use those names. Otherwise, when the user names a folder ("the docs collection"), pick the collection from `local-rag list` whose source folder is that folder in the open project. Collection names look like 'project-folder-hash', so they differ from the folder name.
 - Pass on warnings and `[collection]` notice lines from the output before the answer.
 - If the output looks garbled, do not guess: run `local-rag check` and report what it says.
 - When an error or notice contains a command to run (for example `local-rag index --name ...` or `local-rag models --add ...`), run it yourself and continue. Tell the user only what you did; ask them only for things only a person can do (administrator rights, company security policy, freeing disk space).
@@ -26,7 +26,7 @@ This skill works the same in Claude Code, GitHub Copilot, Codex, Gemini CLI and 
 
 ## Long commands
 
-`local-rag index` and `local-rag models --add` take minutes to tens of minutes depending on the PC. Do not ask because it is slow, and do not hand it to the user to run in a terminal.
+`local-rag index`, `local-rag sync` and `local-rag models --add` take minutes to tens of minutes depending on the PC. Do not ask because it is slow, and do not hand it to the user to run in a terminal.
 
 1. Allow a long wait (30 minutes or more) and wait for the `[job end]` line at the end of the output. It says `ok` or `failed (exit code N)`.
 2. If your tool returns before that line (timeout, moved to background), the command is still running. Read the rest of the output, or run the exact same command again: it attaches to the running job and shows its progress and result, or continues a stopped job where it left off.
@@ -44,8 +44,10 @@ Examples: "index the docs folder", "make `[path]` into a RAG", "index the wiki f
 4. Otherwise the request itself is the confirmation: run `local-rag index "<absolute path>" --desc "<one-line description>"` right away. Even when the estimate is long, do not ask; mention the estimate in one line and wait as in [Long commands](#long-commands).
    - Write the description from the folder's content. Add `--name <name>` if the user chose a name.
    - For a network drive or thousands of files, add `--auto-refresh off` and explain why (checking every file before each search takes time) and that the user can ask for a refresh when documents change.
-5. Report briefly:
+5. If the folder is inside a project (a folder with `.git`, `AGENTS.md`, `package.json` and so on), `index` also writes the collection into `local-rag.json` at the project root (name, folder relative to the project, model, description). Another PC that has the project makes the same collection with `local-rag sync`. If the user does not want the file, add `--no-project-file`.
+6. Report briefly:
    - collection name, number of files and chunks
+   - that `local-rag.json` was written or updated, and that committing it lets teammates and other PCs make the same collection (if the output says so)
    - skipped files and why (for example a PDF without a text layer, a damaged or password protected document)
    - that passages found by searches are sent into the AI conversation
 
@@ -55,7 +57,7 @@ Formats read: `.md`, `.markdown`, `.txt`, `.docx`, `.pptx`, `.xlsx`, `.hwpx`, `.
 
 Examples: "what is the daily travel allowance?", "find it in `[collection]`"
 
-1. Look at `local-rag list` (names, descriptions, source folders) and run `local-rag search "<question>" --name <name>`. If the project's instruction file names a collection, use it; if it is unclear which collection, use `--all`.
+1. Look at the project's `local-rag.json` if there is one, otherwise `local-rag list` (names, descriptions, source folders), and run `local-rag search "<question>" --name <name>`. If the search says the collection does not exist and that local-rag.json lists it, run `local-rag sync` (see job 4) and search again. If the project's instruction file names a collection, use it; if it is unclear which collection, use `--all`.
 2. Answer only from the returned chunks. If they are not enough, you may read the relevant part of the source file named in the results.
 3. If the results are weak, search once more with different wording. If there is still nothing, say you could not find it in the documents; do not guess.
 4. If a notice says the search used the existing index without refreshing, run the `local-rag index --name <name>` it shows, then search again and answer from that.
@@ -74,12 +76,19 @@ With auto refresh on, a few edited documents are picked up at search time withou
 
 ## 4. The source folder moved
 
-Examples: "I moved the docs folder to the D drive", or a search notice saying the source folder cannot be found
+Examples: "I moved the docs folder to the D drive", or a search notice saying the source folder cannot be found. When the whole project was cloned again and it has `local-rag.json`, `local-rag sync` (below) does this for every collection.
 
 1. If the notice appeared during a search, answer first, then ask whether they moved the folder and where to. Do not tell the user to run `local-rag move`. Ask for the new location if you do not know it.
 2. When the user has said where the folder is now, run `local-rag move <name> "<new path>"` (no `--yes` needed). Files with the same content are not embedded again. If you are not sure it is the same folder, first show `local-rag move <name> "<new path>" --plan` and ask.
 3. If files changed or were added, continue with a refresh without conditions. If it refuses because no file has the same content, ask whether it is a different folder (then make a new collection) or the same one (then add `--force`).
 4. If creating a collection says the name already uses another folder, ask whether the folder moved or it is a different folder. For a different folder, use the other name shown in the output.
+
+### A project with local-rag.json (cloned, moved, or opened on another PC)
+
+Examples: "set up the RAG of this project", "이 프로젝트 RAG 준비해 줘", or a search saying the collection does not exist while `local-rag.json` lists it
+
+1. Run `local-rag sync` in the project (a long command; wait for it). It reads `local-rag.json` and, for each collection, creates it, connects the existing one to this copy when the project was cloned again at another path (files with the same content are not embedded again), rebuilds it when the model in the file changed, or picks up changed files. Missing models are downloaded.
+2. Report the `[ok]`, `[warn]` and `[fail]` lines. For `[warn]` lines about another copy of the project that still exists, ask which copy the user wants, then run the `next:` command they chose. Do not edit `local-rag.json` yourself unless the user asks (it is shared with the team).
 
 ## 5. List, remove, auto refresh
 

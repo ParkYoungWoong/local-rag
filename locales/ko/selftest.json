@@ -37,5 +37,9 @@
   "local-rag self-test": "local-rag 자체 시험",
   "Result: {passed} passed, {failed} failed": "결과: {passed}개 통과, {failed}개 실패",
   "45. Version: X.Y.Z, the same as the top of CHANGELOG.md and the installed copy; versions compare as numbers": "45. 버전: X.Y.Z 형식이고 CHANGELOG.md 맨 위, 설치된 복사본과 같으며, 버전은 숫자로 비교",
-  "46. Every command has a description and every option a help text in --help": "46. --help에서 모든 명령에 설명이, 모든 옵션에 도움말이 있음"
+  "46. Every command has a description and every option a help text in --help": "46. --help에서 모든 명령에 설명이, 모든 옵션에 도움말이 있음",
+  "47. index writes the collection into the project's local-rag.json (id, name, relative path, model)": "47. index는 컬렉션을 프로젝트의 local-rag.json에 기록(id, 이름, 상대 경로, 모델)",
+  "48. local-rag sync connects the collection to the project cloned again at another path, without embedding again": "48. local-rag sync는 다른 경로에 다시 클론한 프로젝트에 컬렉션을 다시 임베딩 없이 연결",
+  "49. local-rag sync on another PC makes the same collection (same name and id); --no-project-file writes nothing": "49. 다른 PC에서 local-rag sync는 같은 컬렉션(같은 이름과 id)을 만들고, --no-project-file은 아무것도 기록하지 않음",
+  "50. local-rag.json: paths outside the project are refused; sync decides create, update, move, copy in use, name taken and rebuild": "50. local-rag.json: 프로젝트 밖 경로는 거부하고, sync는 만들기, 갱신, 연결, 다른 사본 사용 중, 이름 겹침, 다시 만들기를 구분"
 }

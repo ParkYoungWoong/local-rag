@@ -9,11 +9,13 @@
 ```text
 local-rag scan <폴더> [--ext .md,.pdf] [--exclude 패턴] [--model 모델]
 local-rag index <폴더> [--name 이름] [--desc 설명] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model 모델]
+                [--no-project-file]
 local-rag index --name 이름 [--file 파일,...] [--only 패턴] [--rebuild] [--prune] [--dry-run]
                 [--desc 설명] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model 모델]
 local-rag search "질문" (--name 이름 | --all) [-k 5] [--refresh | --no-refresh] [--json]
 local-rag list [--json]
-local-rag move <이름> <새 폴더> [--plan] [--force]
+local-rag move <이름> <새 폴더> [--plan] [--force] [--no-project-file]
+local-rag sync [프로젝트 폴더] [--plan]
 local-rag remove <이름> [--plan | --yes]
 local-rag models [--add 모델 [--default]] [--recommend] [--json]
 local-rag eval [--set ko|en|<폴더>] [--models a,b | catalog] [-k 5] [--json] [--save 파일]
@@ -27,6 +29,7 @@ local-rag check
 | `index <폴더>` | 컬렉션을 만듦. 같은 폴더의 컬렉션이 있으면 그것을 갱신. 이름을 안 주면 '프로젝트-폴더-해시'(예: `memo1-wiki-3f9a`). 프로젝트는 가장 가까운 상위 폴더 중 `.git`, `AGENTS.md`, `package.json` 같은 표시가 있는 곳이고, 해시는 폴더 경로의 SHA-1 앞 4자리(겹치면 더 길게) |
 | `index --name` | 바뀐 파일만 다시 임베딩. `--file`은 지정한 파일만, `--only`는 패턴에 맞는 파일만, `--rebuild`는 전부. `--model`이 컬렉션의 모델과 다르면 임시 파일에 새로 만든 뒤 바꿔 끼움 |
 | `search` | 가까운 조각을 순위, 유사도, 파일, 절 제목, 수정일, 본문과 함께 출력. 자동 갱신이 켜져 있으면 바뀐 파일을 먼저 반영(20초 안에 끝날 때) |
+| `sync` | 프로젝트의 `local-rag.json`에 적힌 컬렉션을 이 PC에 준비([프로젝트](#프로젝트-local-ragjson) 참고). `--plan`이면 할 일만 보여 줌 |
 | `move` | 원본 폴더를 옮겼을 때 새 위치를 알려 줌. 내용이 같은 파일은 다시 임베딩하지 않음. `--plan`이면 미리보기만 |
 | `remove` | 색인 파일만 지움. 터미널에서는 먼저 물어보고(`--yes`면 묻지 않음), `--plan`이거나 터미널이 아니면(AI 도구) 지울 것만 보여 줌 |
 | `models` | local-rag가 아는 모델: 만든 곳, 라이선스, 언어, 크기, 대략적인 권장 사양, 측정한 품질, 받았는지, 쓰는 컬렉션. `--add`는 모델을 받고 속도를 잼(`--default`면 새 컬렉션의 기본). `--recommend`는 이 PC에 맞는 모델을 추천 |
@@ -50,6 +53,49 @@ local-rag check
 - 파이프로 읽을 때 진행률은 10%마다 또는 15초마다 한 줄씩 쓰고, 출력이 30초 넘게 없으면 '아직 진행 중' 줄을 씁니다(AI 도구가 멈춘 명령으로 보지 않게).
 - 색인 중인 컬렉션을 검색하면 자동 갱신을 건너뛰고 지금까지 만든 색인으로 찾습니다.
 - Ollama가 꺼져 있으면 앱을 켜고, 앱이 응답하지 않으면 서버를 따로 띄웁니다(`ollama_url`이 이 PC일 때만).
+
+## 프로젝트: local-rag.json
+
+인덱싱한 폴더가 프로젝트 안에 있으면(가장 가까운 상위 폴더에 `.git`, `AGENTS.md`, `package.json` 같은 표시가 있으면) `local-rag index`가 그 컬렉션을 프로젝트 루트의 `local-rag.json`에도 기록합니다. 이 파일은 커밋하고, 색인 자체는 PC마다 `~/.local-rag/indexes`에 둡니다.
+
+```json
+{
+  "version": 1,
+  "collections": [
+    {
+      "id": "c7f3a9e2b41d",
+      "name": "memo1-wiki",
+      "path": "wiki",
+      "description": "메모를 마크다운으로 변환해 모은 위키 문서",
+      "model": "embeddinggemma:300m",
+      "autoRefresh": true
+    }
+  ]
+}
+```
+
+| 항목 | 뜻 |
+| --- | --- |
+| `id` | 처음 한 번 무작위로 만듦. PC마다 컬렉션이 같은 id를 가지므로, 프로젝트를 다른 경로에 다시 클론하거나 이름을 바꿔도 찾아냄 |
+| `name` | 컬렉션 이름. 모든 PC에서 같음(스크립트와 대시보드가 어디서나 `--name memo1-wiki`로 검색) |
+| `path` | `local-rag.json` 기준 문서 폴더의 상대 경로(`/` 구분). 프로젝트 밖은 안 됨 |
+| `description`, `model` | 설명과 임베딩 모델 |
+| `ext`, `exclude`, `autoRefresh` | 인덱싱 옵션(기본값이면 생략) |
+
+절대 경로, 조각 수, Ollama 주소, API 키는 기록하지 않습니다. `index`와 `move`에 `--no-project-file`을 붙이면 파일을 건드리지 않습니다.
+
+`local-rag sync`(프로젝트 안에서, 또는 프로젝트 폴더를 주고)는 파일의 컬렉션마다 이렇게 합니다.
+
+| 이 PC의 상태 | sync가 하는 일 |
+| --- | --- |
+| 같은 id나 이름의 컬렉션이 없음 | 파일의 모델로 새로 만듦(모델이 없으면 받음) |
+| 컬렉션이 이 폴더를 가리킴 | 바뀐 파일만 반영 |
+| 컬렉션이 이미 없어진 예전 폴더를 가리킴(프로젝트를 다른 곳에 다시 클론함) | 이 폴더에 연결. 내용이 같은 파일은 다시 임베딩하지 않음 |
+| 컬렉션이 아직 남아 있는 다른 프로젝트 사본을 가리킴 | 바꾸지 않고, 옮기는 방법(`local-rag move`)이나 파일에서 이름을 바꾸는 방법을 안내 |
+| 파일의 모델이 다름 | 그 모델로 다시 만듦(id는 그대로) |
+| 다른 프로젝트의 컬렉션이 이미 그 이름을 씀 | 바꾸지 않고, 파일에서 다른 이름을 쓰라고 안내 |
+
+파일에 적힌 폴더를 `local-rag index <폴더>`로 인덱싱해도 파일의 이름과 모델을 쓰고 같은 방식으로 다시 연결합니다. 그래서 새로 클론한 프로젝트에서 AI 도구에 "wiki 폴더 인덱싱해 줘"라고 해도 같은 컬렉션이 됩니다. 파일에 `openai:<이름>` 모델이 적혀 있으면 자동으로 쓰지 않습니다. 그 서버가 문서의 모든 조각을 받기 때문입니다. `sync`는 파일에 없는 `id`만 채워 넣고, 이름이나 경로는 바꾸지 않습니다.
 
 ## Python 라이브러리
 

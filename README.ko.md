@@ -92,6 +92,7 @@ curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/insta
 | 이 PC에 맞는 모델 고르기 | `/local-rag 내 PC에 맞는 모델이 뭐야?` |
 | 다른 모델로 만들기 | `/local-rag docs 컬렉션을 snowflake-arctic-embed2로 다시 만들어 줘` |
 | 프로젝트에 적용 | `/local-rag 이 프로젝트에 적용해 줘`(`AGENTS.md`, `CLAUDE.md`에 사용법을 넣음) |
+| 클론한 프로젝트 준비 | `/local-rag 이 프로젝트 RAG 준비해 줘`(`local-rag sync` 실행) |
 | 활용 예제 만들기 | `/local-rag 이걸 활용하는 팀 FAQ 예제를 만들어 줘` |
 | 설치 상태 점검 | `/local-rag 점검해 줘` |
 
@@ -106,6 +107,28 @@ local-rag list
 ```
 
 전체 명령은 [docs/usage.ko.md](docs/usage.ko.md)에 있습니다.
+
+## 프로젝트, 팀원, 서버
+
+색인은 프로젝트가 아니라 PC마다 `~/.local-rag`에 둡니다. 색인에는 문서 조각이 들어 있고, 이 PC의 모델과 경로에 묶여 있으며, 저장소에 넣으면 저장소가 계속 커지기 때문입니다. 대신 프로젝트에는 작은 `local-rag.json`을 둡니다. 인덱싱한 폴더가 프로젝트 안에 있으면(`.git`, `AGENTS.md`, `package.json` 같은 표시가 있는 폴더) local-rag가 프로젝트 루트에 이 파일을 씁니다.
+
+```json
+{
+  "version": 1,
+  "collections": [
+    { "id": "c7f3a9e2b41d", "name": "memo1-wiki", "path": "wiki", "description": "메모를 마크다운으로 변환해 모은 위키 문서",
+      "model": "embeddinggemma:300m", "autoRefresh": true }
+  ]
+}
+```
+
+이 파일을 커밋하세요. 팀원의 PC나 서버에서, 또는 프로젝트를 다른 곳에 다시 클론했을 때 프로젝트 안에서 이렇게 실행합니다(AI 도구에 "이 프로젝트 RAG 준비해 줘"라고 해도 됩니다).
+
+```sh
+local-rag sync
+```
+
+컬렉션마다 같은 이름과 같은 모델로 만들고, 모델이 없으면 받습니다. 예전 사본에서 만든 컬렉션이 이 PC에 이미 있으면 다시 임베딩하지 않고 새 폴더에 연결합니다. 자세한 내용: [docs/usage.ko.md](docs/usage.ko.md#프로젝트-local-ragjson)
 
 ## 임베딩 모델
 
@@ -157,15 +180,59 @@ local-rag mcp-config claude-desktop --write
 
 컬렉션을 만들고 갱신하는 일은 `local-rag` 명령이나 코딩 에이전트에서 합니다.
 
-## 인터넷이 없는 PC
+## 인터넷이 막힌 사내망
 
-인터넷이 되는 PC에서 AI 도구에 "E 드라이브에 반입용으로 담아 줘"라고 요청하거나 직접 실행합니다.
+인터넷이 막힌 사내 PC에서는 local-rag, Ollama, 모델을 내려받을 수 없습니다. 그래서 인터넷이 되는 PC에서 필요한 파일을 모두 모아 외장 드라이브로 옮긴 뒤, 사내 PC에서 그 파일로 설치합니다. 파일을 준비하는 PC에는 아무것도 설치되지 않습니다.
+
+**필요한 것**
+
+- local-rag가 설치된, 인터넷이 되는 PC. 이 PC의 운영체제와 상관없이 Windows, macOS, Linux용 반입 파일을 만들 수 있습니다.
+- 반입 파일을 담을 외장 드라이브. 기본 모델을 넣으면 Windows용은 약 2.5GB(Ollama 설치 파일만 1.9GB), macOS용은 약 1GB입니다. 다른 모델은 하나에 0.05에서 5GB가 더 듭니다(`local-rag models`에서 크기 확인).
+- 사내 PC에서 동작하는 AI 도구(예: VS Code의 GitHub Copilot)와 외장 드라이브 반입 허가. 관리자 권한은 필요 없습니다. 모두 사용자 폴더에 설치됩니다.
+
+**1. 반입 파일 준비 (인터넷이 되는 PC)**
+
+AI 도구에 "Windows용 반입 파일을 E 드라이브에 준비해 줘"라고 요청하거나 직접 실행합니다.
 
 ```sh
 local-rag pack "E:\local-rag" --os windows --model embeddinggemma:300m
 ```
 
-Ollama 설치 파일, 휴대용 Python, sqlite-vec, pypdf, 모델(Windows 기준 약 2.5GB)을 모아 드라이브에 복사하고, 확인한 뒤 안내 파일을 씁니다. 사내 PC에서는 그 폴더를 AI 도구에서 열고 설치를 요청하거나, 폴더 안의 `install.ps1`이나 `install.sh`를 실행합니다. 색인은 사내 PC에서 사내 문서로 새로 만듭니다.
+- `--os`: 사내 PC의 운영체제. `windows`, `mac`, `linux`(여러 개면 쉼표로 구분)
+- `--model`: 가져갈 모델. 첫 번째가 기본 모델이 됩니다. 이 PC가 아니라 사내 PC에 맞춰 고르세요. `local-rag models`가 모델마다 대략 필요한 사양을 보여 주고, `embeddinggemma:300m`은 대부분의 사무용 PC에서 돌아갑니다.
+
+필요한 파일을 받아 드라이브에 복사하고, 파일마다 확인한 뒤 폴더 안에 안내 파일(`반입 안내.txt`)을 씁니다.
+
+**2. 그 폴더만 가져가기**
+
+드라이브의 `local-rag` 폴더를 그대로 가져갑니다. 프로그램, 휴대용 Python(사내 PC에 알맞은 Python이 없을 때만 씀), Ollama 설치 파일, 모델이 들어 있습니다.
+
+**3. 사내 PC에서 설치**
+
+그 폴더를 AI 도구에서 열고 "local-rag 설치해 줘"라고 요청하거나, 폴더 안에서 실행합니다.
+
+```sh
+powershell -ExecutionPolicy Bypass -File install.ps1   # Windows
+sh install.sh                                          # macOS, Linux
+```
+
+인터넷에 접속하지 않고 `~/.local-rag`에 설치하며, 마지막에 자체 시험을 돌립니다.
+
+**4. 사내 PC에서 컬렉션 만들기**
+
+사내 문서는 사내 PC에서 인덱싱합니다(`/local-rag docs 폴더를 RAG로 만들어 줘`). `local-rag.json`이 있는 프로젝트는 `local-rag sync`로 컬렉션을 만듭니다. 단, 파일에 적힌 모델이 반입 파일에 들어 있어야 합니다.
+
+**나중에**
+
+- 새 버전이나 다른 모델: 인터넷이 되는 PC에서 쓰는 모델을 모두 넣어 반입 파일을 새로 만들고, 그것으로 다시 설치합니다. 설정과 컬렉션은 그대로 남습니다. (`local-rag update`는 인터넷이 필요합니다.)
+- 컬렉션은 기본으로 가져가지 않습니다. `--with-indexes`를 붙이면 이 PC의 컬렉션도 복사하지만, 문서 조각이 들어 있으니 회사 규정을 먼저 확인하세요. 보통은 사내 PC에서 새로 만드는 것이 맞습니다.
+
+**문제가 생기면**
+
+- 보안 프로그램이 Ollama 설치 파일이나 스크립트를 막으면: IT 부서에 Ollama와 반입 폴더를 허용해 달라고 요청하세요.
+- Linux: 반입 파일에 Linux용 Ollama는 없습니다. IT 부서의 도움을 받아 Ollama를 먼저 설치한 뒤(https://ollama.com/download) 반입 폴더로 local-rag를 설치하세요.
+- 사내망이 프록시를 거쳐 인터넷에 나갈 수 있으면, 반입 파일 없이 일반 설치가 될 수도 있습니다. 먼저 `HTTPS_PROXY`를 설정하고, 인증서 확인은 끄지 마세요.
+- 사내 PC의 AI 도구는 자기 서비스(GitHub Copilot 등)에 접속할 수 있어야 합니다. local-rag 자체는 사내 PC에서 인터넷에 접속하지 않습니다.
 
 ## 업데이트, 점검, 지우기
 

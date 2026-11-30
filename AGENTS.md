@@ -16,11 +16,12 @@ Change the files in this folder only when the user asks you to work on local-rag
 | which models / which model fits my PC | `local-rag models`, `local-rag recommend` (or the installer's plan before installing) |
 | prepare an offline bundle, E 드라이브에 반입용으로 담아 줘 | [Offline bundle](#offline-bundle) |
 | remove it, 설치를 지워 줘 | [Uninstall](#uninstall) |
+| set up a project's collections from its `local-rag.json` (`local-rag sync`), 이 프로젝트 RAG 준비해 줘 | Use the `local-rag` skill |
 | index, search, apply to a project, build an example | Use the `local-rag` skill (`skill/local-rag/SKILL.md` here, or the installed one). Install first if `local-rag` is missing |
 
 ## Long commands
 
-`install --yes`, `update`, `pack`, `prepare`, `models --add` and `index` take minutes to an hour depending on the PC.
+`install --yes`, `update`, `pack`, `prepare`, `models --add`, `index` and `sync` take minutes to an hour depending on the PC.
 
 1. Allow a long wait (60 minutes or more) and wait for the `[job end]` line at the end. It says `ok` or `failed (exit code N)`.
 2. If your tool returns before that line, the command is still running. Read the rest of the output, or run the same command again: it attaches to the running job, or continues a stopped one. An install that succeeded within the last 10 minutes and still checks out is shown again instead of repeated.
@@ -67,9 +68,9 @@ Run `local-rag update` and wait as in [Long commands](#long-commands). It shows 
 
 On a PC with internet access, prepares a folder for a PC without internet (for example a company network). Nothing is installed on this PC.
 
-1. Ask in one go: the external drive (for example `E:\` or `/Volumes/<name>`), the target PC's system (default windows), the embedding models (default: the default model; see `local-rag models`), and whether to carry this PC's indexes (default no; indexes contain pieces of the documents, so the user must check their rules).
+1. Ask in one go: the external drive (for example `E:\` or `/Volumes/<name>`), the target PC's system (default windows), the embedding models, chosen for the internal PC's hardware (default: the default model; `local-rag models` shows rough hardware needs and sizes), and whether to carry this PC's indexes (default no; indexes contain pieces of the documents, so the user must check their rules).
 2. Run `local-rag pack "<drive>/local-rag" --os windows` (before installing: `python3 local_rag/cli.py pack ...`). Add `--model a,b` (the first is the default), `--os windows,mac`, `--with-indexes` as chosen. It downloads the files (about 2.5GB for Windows), copies, verifies and writes a guide file.
-3. Tell the user to carry only that folder, and on the target PC open it in the AI tool and ask to install, or run `install.ps1` / `install.sh` in it.
+3. Tell the user to carry only that folder, and on the target PC open it in the AI tool and ask to install, or run `install.ps1` / `install.sh` in it. Later versions or other models come the same way: a new bundle, installed again (settings and collections stay).
 
 ## Uninstall
 

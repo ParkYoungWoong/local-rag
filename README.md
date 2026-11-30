@@ -92,6 +92,7 @@ Open any project in your AI tool and ask:
 | Pick a model for this PC | `/local-rag which model fits my PC?` |
 | Use another model | `/local-rag rebuild the docs collection with snowflake-arctic-embed2` |
 | Add it to a project | `/local-rag apply local RAG to this project` (adds instructions to `AGENTS.md` and `CLAUDE.md`) |
+| Set up a cloned project | `/local-rag set up the RAG of this project` (runs `local-rag sync`) |
 | Build an example | `/local-rag make a team FAQ example that uses local-rag` |
 | Check the installation | `/local-rag check` |
 
@@ -106,6 +107,28 @@ local-rag list
 ```
 
 The full command reference is in [docs/usage.md](docs/usage.md).
+
+## Projects, teammates and servers
+
+Indexes live in `~/.local-rag` on each PC, not in your project: they hold pieces of your documents, belong to this PC's model and paths, and would bloat a repository. What a project carries instead is a small `local-rag.json`. When the folder you index is inside a project (a folder with `.git`, `AGENTS.md`, `package.json` and so on), local-rag writes it at the project root:
+
+```json
+{
+  "version": 1,
+  "collections": [
+    { "id": "c7f3a9e2b41d", "name": "memo1-wiki", "path": "wiki", "description": "Wiki pages made from memos",
+      "model": "embeddinggemma:300m", "autoRefresh": true }
+  ]
+}
+```
+
+Commit it. On a teammate's PC, a server, or after cloning the project again somewhere else, run this in the project (or ask your AI tool to "set up the RAG of this project"):
+
+```sh
+local-rag sync
+```
+
+It makes each collection with the same name and model, downloading the model if needed. If this PC already has the collection from an earlier copy of the project, it connects it to the new folder without embedding again. Details: [docs/usage.md](docs/usage.md#projects-local-ragjson).
 
 ## Embedding models
 
@@ -157,15 +180,59 @@ local-rag mcp-config claude-desktop --write
 
 Creating and refreshing collections stays with the `local-rag` command or your coding agent.
 
-## Without internet
+## Company network without internet
 
-On a PC with internet access, ask your AI tool to "prepare an offline bundle on the E drive", or run:
+A PC on a closed company network cannot download local-rag, Ollama or models. So you prepare everything on a PC with internet access, carry it on an external drive, and install from it. Nothing is installed on the PC that prepares it.
+
+**What you need**
+
+- A PC with internet access and local-rag installed. It can prepare a bundle for Windows, macOS or Linux, whatever its own system is.
+- An external drive with room for the bundle: with the default model, about 2.5GB for Windows (the Ollama installer alone is 1.9GB) and about 1GB for macOS. Each other model adds 0.05 to 5GB (`local-rag models` shows the sizes).
+- On the company PC: an AI tool that works there (for example GitHub Copilot in VS Code), and permission to bring an external drive. Administrator rights are not needed; everything goes into your user folder.
+
+**1. Prepare the bundle (PC with internet)**
+
+Ask your AI tool "prepare an offline bundle for Windows on the E drive", or run:
 
 ```sh
 local-rag pack "E:\local-rag" --os windows --model embeddinggemma:300m
 ```
 
-It collects the Ollama installer, a portable Python, sqlite-vec, pypdf and the models (about 2.5GB for Windows), copies them to the drive, verifies them and writes a guide file. On the other PC, open that folder in the AI tool and ask it to install, or run `install.ps1` or `install.sh` in it. Indexes are made there from that PC's documents.
+- `--os`: the company PC's system: `windows`, `mac` or `linux` (several separated by commas).
+- `--model`: the models to carry; the first becomes the default. Choose for the company PC, not for this one: `local-rag models` shows the rough hardware each model needs, and `embeddinggemma:300m` runs on most office PCs.
+
+It downloads everything, copies it to the drive, checks each file and writes a guide file (`README-offline.txt`) into the folder.
+
+**2. Carry only that folder**
+
+Take the `local-rag` folder on the drive as it is. It holds the program, a portable Python (used only when the company PC has no suitable Python), the Ollama installer and the models.
+
+**3. Install on the company PC**
+
+Open the folder in your AI tool and ask it to "install local-rag", or run in that folder:
+
+```sh
+powershell -ExecutionPolicy Bypass -File install.ps1   # Windows
+sh install.sh                                          # macOS, Linux
+```
+
+It installs into `~/.local-rag` without going online and runs a self-test at the end.
+
+**4. Make collections there**
+
+Index the company documents on the company PC (`/local-rag index the docs folder`). Projects that have a `local-rag.json` get their collections with `local-rag sync`, as long as the bundle carries the models named in the file.
+
+**Later**
+
+- A new version or another model: prepare a new bundle on the internet PC with every model you use, and install from it again. Settings and collections stay. (`local-rag update` needs internet.)
+- Collections are not carried by default. `--with-indexes` copies this PC's collections, but they contain pieces of the documents, so check your company's rules first; making them on the company PC is usually the right way.
+
+**If something goes wrong**
+
+- Security software blocks the Ollama installer or the scripts: ask IT to allow Ollama and the bundle folder.
+- Linux: the bundle has no Ollama for Linux. Install Ollama with IT's help (https://ollama.com/download), then install local-rag from the bundle.
+- If the company network reaches the internet through a proxy, the normal install may work without a bundle. Set `HTTPS_PROXY` first; do not turn off certificate checks.
+- The AI tool on the company PC still needs its own service (GitHub Copilot and so on). local-rag itself never goes online there.
 
 ## Update, check, uninstall
 

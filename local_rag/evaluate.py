@@ -48,7 +48,7 @@ def index_set(folder, model, index_dir, name):
                RAG_AUTO_REFRESH_LIMIT="100000")
     started = time.time()
     result = subprocess.run([sys.executable, str(HERE / "cli.py"), "index", str(folder / "docs"), "--name", name,
-                             "--model", model, "--desc", "local-rag eval"], env=env, capture_output=True,
+                             "--model", model, "--desc", "local-rag eval", "--no-project-file"], env=env, capture_output=True,
                             encoding="utf-8", errors="replace")
     seconds = time.time() - started
     if result.returncode != 0:

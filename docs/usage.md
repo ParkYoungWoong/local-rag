@@ -9,11 +9,13 @@ Most people ask their AI tool with `/local-rag ...` and never type these command
 ```text
 local-rag scan <folder> [--ext .md,.pdf] [--exclude pattern] [--model model]
 local-rag index <folder> [--name name] [--desc text] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model model]
+                [--no-project-file]
 local-rag index --name name [--file file,...] [--only pattern] [--rebuild] [--prune] [--dry-run]
                 [--desc text] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model model]
 local-rag search "question" (--name name | --all) [-k 5] [--refresh | --no-refresh] [--json]
 local-rag list [--json]
-local-rag move <name> <new folder> [--plan] [--force]
+local-rag move <name> <new folder> [--plan] [--force] [--no-project-file]
+local-rag sync [project folder] [--plan]
 local-rag remove <name> [--plan | --yes]
 local-rag models [--add model [--default]] [--recommend] [--json]
 local-rag eval [--set ko|en|<folder>] [--models a,b | catalog] [-k 5] [--json] [--save file]
@@ -27,6 +29,7 @@ local-rag check
 | `index <folder>` | Creates a collection, or refreshes the collection of the same folder. Without a name it is 'project-folder-hash' (for example `memo1-wiki-3f9a`): the project is the nearest parent folder with a marker such as `.git`, `AGENTS.md` or `package.json`, and the hash is the first 4 characters of the SHA-1 of the folder path (longer on a clash) |
 | `index --name` | Re-embeds only changed files. `--file` only the given files, `--only` only files matching a pattern, `--rebuild` everything. When `--model` differs from the collection's model, a new index is built in a temporary file and swapped in |
 | `search` | Prints the closest chunks with rank, similarity, file, section title, modified date and text. With auto refresh on, changed files are indexed first (when that takes under 20 seconds) |
+| `sync` | Makes the collections listed in the project's `local-rag.json` on this PC (see [Projects](#projects-local-ragjson)). `--plan` only shows what it would do |
 | `move` | Points a collection to its source folder's new location. Files with the same content are not embedded again. `--plan` only shows a preview |
 | `remove` | Deletes the index file only. In a terminal it asks first (`--yes` skips the question); `--plan`, or running without a terminal (AI tools), only shows what would be deleted |
 | `models` | The models local-rag knows: maker, license, languages, size, rough hardware needs, measured quality, whether downloaded, which collections use them. `--add` downloads a model and measures its speed (`--default` makes it the default for new collections). `--recommend` picks a model for this PC |
@@ -50,6 +53,49 @@ How it behaves:
 - When read through a pipe, progress is printed every 10% or 15 seconds, and a 'still running' line after 30 seconds of silence (so AI tools do not think the command hung).
 - Searching a collection that is being indexed skips the auto refresh and uses the index made so far.
 - If Ollama is off, the app is started, or the server directly when the app does not respond (only when `ollama_url` is this PC).
+
+## Projects: local-rag.json
+
+When the indexed folder is inside a project (the nearest parent folder with `.git`, `AGENTS.md`, `package.json` and so on), `local-rag index` also writes the collection into `local-rag.json` at the project root. Commit this file; the indexes stay in `~/.local-rag/indexes` on each PC.
+
+```json
+{
+  "version": 1,
+  "collections": [
+    {
+      "id": "c7f3a9e2b41d",
+      "name": "memo1-wiki",
+      "path": "wiki",
+      "description": "Wiki pages made from memos",
+      "model": "embeddinggemma:300m",
+      "autoRefresh": true
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Made once at random. The collection on each PC keeps the same id, so local-rag finds it even after the project was cloned at another path or the collection was renamed |
+| `name` | Collection name, the same on every PC (scripts and dashboards can use `--name memo1-wiki` anywhere) |
+| `path` | Document folder relative to `local-rag.json`, with `/`. It must stay inside the project |
+| `description`, `model` | Description and embedding model |
+| `ext`, `exclude`, `autoRefresh` | Indexing options (left out when they are the defaults) |
+
+Absolute paths, chunk counts, the Ollama address and API keys are never written. `--no-project-file` on `index` and `move` leaves the file alone.
+
+`local-rag sync` (in the project, or with its folder) does this for each collection in the file:
+
+| On this PC | What sync does |
+| --- | --- |
+| No collection with this id or name | Creates it with the model in the file (downloading the model if needed) |
+| The collection points to this folder | Picks up changed files |
+| The collection points to an old folder that is gone (the project was cloned again elsewhere) | Connects it to this folder; files with the same content are not embedded again |
+| The collection points to another copy of the project that still exists | Changes nothing and says how to switch (`local-rag move`) or to rename it in the file |
+| The model in the file differs | Rebuilds the collection with that model (the id stays) |
+| Another project's collection already has the name | Changes nothing and asks for another name in the file |
+
+`local-rag index <folder>` on a folder listed in the file uses the file's name and model, and reconnects in the same way, so asking an AI tool to "index the wiki folder" in a fresh clone gives the same collection. A model named `openai:<name>` in the file is never used automatically, because that server receives every chunk of the documents. `sync` only adds a missing `id` to the file; it never rewrites names or paths.
 
 ## Python library
 

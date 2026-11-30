@@ -2093,6 +2093,12 @@ def carry_guide(destination, targets, total, with_indexes):
            "folder. It installs into the home folder without internet."),
         tr("3. When it is done, check it in any project with '/local-rag show the list'."),
         "",
+        tr("Later"),
+        tr("- A new version or another model: prepare a new bundle on a PC with internet access and install from it "
+           "again. Settings and collections stay."),
+        tr("- Projects that have local-rag.json: run `local-rag sync` in them (the models in the file must be in this "
+           "bundle)."),
+        "",
         tr("What is inside"),
         tr("- local_rag, skill, bin: the local-rag tool and installer"),
         tr("- offline/wheels: sqlite-vec and pypdf packages"),

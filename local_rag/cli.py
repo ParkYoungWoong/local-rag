@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "4.0.1"
+TOOL_VERSION = "4.1.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -227,7 +227,7 @@ def get_collection(name):
             raise RagError(tr("Collection '{name}' has just started being created. Run the same command again in a few seconds.",
                               name=name))
         raise RagError(tr("Collection '{name}' does not exist. Check the name with `local-rag list` "
-                          "or create it first with `local-rag index <folder>`.", name=name))
+                          "or create it first with `local-rag index <folder>`.", name=name) + sync_hint(name))
     connection = open_db(path)
     metadata = db_metadata(connection)
     if "dimension" not in metadata:
@@ -260,6 +260,131 @@ def find_collection_for_source(source):
         if path_key(metadata.get("source", "")) == wanted:
             return name
     return None
+
+
+def sync_hint(name):
+    """When the local-rag.json of the current project lists the collection, a hint to make it with `local-rag sync`."""
+    try:
+        import project
+        found = project.find_file(Path.cwd())
+        if found and any(entry.get("name") == name for entry in project.load(found)["collections"]):
+            return " " + tr("This project's local-rag.json lists it: run `local-rag sync` to make it on this PC.")
+    except Exception:
+        pass
+    return ""
+
+
+def is_inside(path, folder):
+    try:
+        Path(path).resolve().relative_to(Path(folder).resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def project_entry_for(source):
+    """The local-rag.json entry for a document folder: (file, entry), or (file or None, None)."""
+    import project
+    found = project.find_file(source)
+    if found is None:
+        return None, None
+    try:
+        entries = project.load(found)["collections"]
+    except project.ProjectFileError:
+        return found, None
+    for entry in entries:
+        try:
+            if path_key(project.entry_folder(found, entry)) == path_key(source):
+                return found, entry
+        except project.ProjectFileError:
+            continue
+    return found, None
+
+
+def new_collection_name(args, source):
+    """The name for a new collection: --name, else the name in the project's local-rag.json, else
+    'project-folder-hash'. The job lock uses the same answer."""
+    if args.name:
+        return validate_name(args.name)
+    if not getattr(args, "no_project_file", False):
+        _, entry = project_entry_for(source)
+        if entry and isinstance(entry.get("name"), str):
+            try:
+                return validate_name(entry["name"])
+            except RagError:
+                pass
+    return validate_name(suggest_name(source))
+
+
+def set_collection_id(name, value):
+    path, connection, metadata = get_collection(name)
+    try:
+        if metadata.get("id") != value:
+            update_metadata(connection, "id", value)
+    finally:
+        connection.close()
+
+
+def record_in_project(name):
+    """Write the collection into the local-rag.json of the project that holds its folder (created at the nearest
+    project root if there is none), so another PC can make the same collection with `local-rag sync`."""
+    import project
+    path, connection, metadata = get_collection(name)
+    try:
+        source = Path(metadata.get("source", ""))
+        if not source.is_dir() or is_inside(source, ROOT) or is_inside(source, INDEX_DIR):
+            return
+        found = project.find_file(source)
+        if found is None:
+            root = project_root(source)
+            if root is None:
+                return
+            found = root / project.FILE_NAME
+        relative = project.relative_path(found, source)
+        if relative is None:
+            return
+        try:
+            data = project.load(found) if found.is_file() else project.empty()
+        except project.ProjectFileError as error:
+            print(tr("{error} It was left as it is.", error=error))
+            return
+        entries = data["collections"]
+        current = metadata.get("id")
+
+        def same_folder(entry):
+            try:
+                return path_key(project.entry_folder(found, entry)) == path_key(source)
+            except project.ProjectFileError:
+                return False
+
+        entry = (next((item for item in entries if current and item.get("id") == current), None)
+                 or next((item for item in entries if same_folder(item)), None)
+                 or next((item for item in entries if item.get("name") == name), None))
+        if entry is not None and current and entry.get("id") and entry["id"] != current:
+            print(tr("{file} already lists another collection for this folder, so it was left as it is.", file=found))
+            return
+        if entry is None:
+            entry = {}
+            entries.append(entry)
+        value = current or (entry.get("id") if isinstance(entry.get("id"), str) and entry.get("id") else None) \
+            or project.new_id()
+        if current != value:
+            update_metadata(connection, "id", value)
+        extensions, excludes = collection_settings(metadata)
+        fields = {"id": value, "name": name, "path": relative, "description": metadata.get("description", ""),
+                  "model": metadata.get("model", ""),
+                  "ext": sorted(extensions) if extensions != DEFAULT_EXTENSIONS else None,
+                  "exclude": excludes or None, "autoRefresh": metadata.get("auto_refresh", "on") == "on"}
+        updated = {key: item for key, item in fields.items() if item is not None}
+        updated.update({key: item for key, item in entry.items() if key not in fields})
+        if updated != entry:
+            entry.clear()
+            entry.update(updated)
+            project.save(found, data)
+            print(tr("Recorded collection '{name}' in {file}. Commit this file so another PC can make the same "
+                     "collection with `local-rag sync`.", name=name, file=found))
+    finally:
+        connection.close()
 
 
 def project_root(source):
@@ -1070,13 +1195,41 @@ def command_index_new(args, config):
         args.name = existing
         command_index_existing(args, config)
         return
-    name = validate_name(args.name or suggest_name(source))
+    name = new_collection_name(args, source)
+    _, entry = (None, None) if getattr(args, "no_project_file", False) else project_entry_for(source)
+    if entry and not args.name and entry.get("name") == name:
+        # Make the collection the project file describes, unless an option says otherwise.
+        if args.model is None and isinstance(entry.get("model"), str) and entry["model"].strip():
+            model = normalize_model(entry["model"])
+            if is_openai_model(model):
+                raise RagError(tr("local-rag.json asks for {model}, an OpenAI-compatible server that receives every chunk "
+                                  "of the documents. To use it, give it yourself: local-rag index \"{source}\" --model "
+                                  "{model}", model=model, source=source))
+            args.model = model
+        if args.desc is None and isinstance(entry.get("description"), str):
+            args.desc = entry["description"]
+        if args.ext is None and isinstance(entry.get("ext"), list):
+            args.ext = ",".join(str(item) for item in entry["ext"])
+        if args.exclude is None and isinstance(entry.get("exclude"), list):
+            args.exclude = [str(item) for item in entry["exclude"]]
+        if args.auto_refresh is None and isinstance(entry.get("autoRefresh"), bool):
+            args.auto_refresh = "on" if entry["autoRefresh"] else "off"
+    args.name = name
     config = bind_model(config, args.model)
     db_path = INDEX_DIR / f"{name}.db"
     if db_path.exists():
         connection = open_db(db_path)
-        old_source = db_metadata(connection).get("source", "")
+        old_metadata = db_metadata(connection)
+        old_source = old_metadata.get("source", "")
         connection.close()
+        if entry and entry.get("id") and entry.get("id") == old_metadata.get("id") and not Path(old_source).is_dir():
+            # The project was cloned again somewhere else: the collection with the same id lost its folder.
+            print(tr("Collection '{name}' of this project's local-rag.json pointed to {old}, which is gone. Connecting it "
+                     "to this folder.", name=name, old=old_source))
+            command_move(argparse.Namespace(name=name, path=str(source), force=False, plan=False, no_project_file=True),
+                         config)
+            command_index_existing(argparse.Namespace(**{**vars(args), "path": None}), config)
+            return
         raise RagError(tr(
             "Collection '{name}' already uses another folder ({old_source}).\n"
             "- If you moved the source folder: local-rag move {name} \"{source}\"\n"
@@ -1146,6 +1299,8 @@ def rebuild_with_new_model(path, metadata, config, source, extensions, excludes,
     replacement = create_database(temporary, name, metadata.get("description", ""), source, config,
                                   metadata.get("auto_refresh", "on") == "on")
     try:
+        if metadata.get("id"):
+            update_metadata(replacement, "id", metadata["id"])
         update_metadata(replacement, "extensions", ",".join(sorted(extensions)))
         update_metadata(replacement, "excludes", json.dumps(excludes, ensure_ascii=False))
         run_update(replacement, config, name, source, extensions, excludes, rebuild=True, prune=True, dry_run=args.dry_run)
@@ -1168,6 +1323,10 @@ def command_index(args, config):
         command_index_existing(args, config)
     else:
         raise RagError(tr("local-rag index needs a <folder> or --name."))
+    changed_settings = any(value is not None for value in (args.desc, args.model, args.ext, args.exclude,
+                                                            args.auto_refresh))
+    if not args.dry_run and not args.no_project_file and (args.path or changed_settings):
+        record_in_project(args.name)
 
 
 def command_move(args, config):
@@ -1225,12 +1384,156 @@ def command_move(args, config):
             connection.rollback()
             raise
         print(tr("Source folder changed. {count} files with the same content are kept as they are.", count=len(matched)))
+        if metadata.get("id") and not args.no_project_file:
+            record_in_project(args.name)
         if changed or added or missing:
             print(tr("Update the rest ({changed} changed, {added} new, {missing} missing) with `local-rag index --name {name}`. "
                      "If auto refresh is on, the next search also picks them up.",
                      changed=len(changed), added=len(added), missing=len(missing), name=args.name))
     finally:
         connection.close()
+
+
+def run_self(*args):
+    """Run another local-rag command in a child process, showing its output as it goes. Returns the exit code."""
+    return subprocess.call([sys.executable, str(HERE / "cli.py"), *args], env=dict(os.environ))
+
+
+def sync_index_options(raw, ext_default):
+    options = ["--desc", str(raw.get("description") or "")]
+    ext = raw.get("ext")
+    options += ["--ext", ",".join(str(item) for item in ext) if isinstance(ext, list) and ext else ext_default]
+    exclude = raw.get("exclude")
+    for pattern in (exclude if isinstance(exclude, list) and exclude else [""]):
+        options += ["--exclude", str(pattern)]
+    auto = raw.get("autoRefresh")
+    options += ["--auto-refresh", "off" if auto is False else "on"]
+    return options
+
+
+def command_sync(args, config):
+    """Make the collections listed in the project's local-rag.json on this PC: create missing ones, connect ones whose
+    project moved, rebuild ones made with another model, and pick up changed files."""
+    import project
+    start = Path(args.path).expanduser() if args.path else Path.cwd()
+    found = start.resolve() if start.is_file() else project.find_file(start)
+    if found is None:
+        raise RagError(tr("There is no local-rag.json in {path} or its parent folders. Make a collection in the project "
+                          "first with `local-rag index <folder>`; it writes the file.", path=start.resolve()))
+    try:
+        data = project.load(found)
+    except project.ProjectFileError as error:
+        raise RagError(str(error)) from error
+    print(tr("Project file: {path}", path=found))
+    entries, failed = [], 0
+    for raw in data["collections"]:
+        try:
+            name = validate_name(str(raw.get("name") or ""))
+            folder = project.entry_folder(found, raw)
+            model = normalize_model(str(raw.get("model") or "")) or config["embed_model"]
+        except (RagError, project.ProjectFileError) as error:
+            print(f"[fail] {raw.get('name') or '?'}: {error}")
+            failed += 1
+            continue
+        entry_id = raw.get("id") if isinstance(raw.get("id"), str) and raw.get("id").strip() else None
+        entries.append({"id": entry_id, "name": name, "model": model, "folder": folder, "raw": raw})
+    collections = [{"name": name, "id": metadata.get("id") or None, "source": metadata.get("source", ""),
+                    "model": metadata.get("model")} for name, metadata, _, _ in list_collections()]
+    actions = project.plan_sync(entries, collections,
+                                lambda one, other: bool(one) and bool(other) and path_key(one) == path_key(other),
+                                lambda folder: bool(folder) and Path(folder).is_dir())
+    if not actions and not failed:
+        print(tr("local-rag.json lists no collections."))
+        return
+    available = None if args.plan else ollama_model_names(config)
+    if not args.plan and available is None and start_ollama(config):
+        available = ollama_model_names(config)
+    pulled = set()
+    for item in actions:
+        entry, action, current = item["entry"], item["action"], item["collection"]
+        name, folder, model = entry["name"], entry["folder"], entry["model"]
+        if action == "folder-missing":
+            print(f"[warn] " + tr("{name}: the folder {folder} is not in this copy of the project, so it was skipped.",
+                                  name=name, folder=folder))
+            continue
+        if action == "name-taken":
+            print(f"[fail] " + tr("{name}: this PC already has collection '{other}' for another project or folder.",
+                                  name=name, other=current))
+            print("        next: " + tr("give the collection another \"name\" in local-rag.json and run `local-rag sync` "
+                                        "again, or remove the other one with `local-rag remove {other} --yes`.", other=current))
+            failed += 1
+            continue
+        if action == "copy-in-use":
+            print(f"[warn] " + tr("{name}: collection '{other}' on this PC belongs to another copy of the project that "
+                                  "still exists ({path}). Nothing changed.", name=name, other=current, path=item["detail"]))
+            print("        next: " + tr("to use this copy instead: local-rag move {other} \"{folder}\". If it is a "
+                                        "different project, give the collection another \"name\" in local-rag.json.",
+                                        other=current, folder=folder))
+            continue
+        if action in ("create", "move", "update") and (action == "create" or item["rebuild"]) and is_openai_model(model):
+            print(f"[warn] " + tr("{name}: {model} is an OpenAI-compatible server, which receives every chunk of the "
+                                  "documents, so it is not done automatically.", name=name, model=model))
+            print("        next: " + tr("to do it yourself: local-rag index \"{folder}\" --name {name} --model {model}",
+                                        folder=folder, name=name, model=model))
+            continue
+        target = current or name
+        if action == "create":
+            plan = tr("{name}: create from {folder} (model {model})", name=name, folder=folder, model=model)
+        elif action == "move":
+            plan = tr("{name}: connect collection '{other}' to {folder} (its old folder {old} is gone; files with the same "
+                      "content are not embedded again)", name=name, other=target, folder=folder, old=item["move_from"])
+        elif item["rebuild"]:
+            plan = tr("{name}: collection '{other}' is already on this PC; rebuild it with {model}", name=name,
+                      other=target, model=model)
+        else:
+            plan = tr("{name}: collection '{other}' is already on this PC; pick up changed files", name=name, other=target)
+        if item["rebuild"] and action == "move":
+            plan += " " + tr("Then rebuild it with {model}.", model=model)
+        if args.plan:
+            print("- " + plan)
+            continue
+        print(plan, flush=True)
+        if (action == "create" or item["rebuild"]) and available is not None and model not in available \
+                and model not in pulled and not is_openai_model(model):
+            if run_self("models", "--add", model) != 0:
+                print(f"[fail] " + tr("{name}: could not download the model {model}.", name=name, model=model))
+                failed += 1
+                continue
+            pulled.add(model)
+        if action == "move" and run_self("move", target, str(folder), "--no-project-file") != 0:
+            print(f"[fail] " + tr("{name}: could not connect collection '{other}' to {folder}.", name=name, other=target,
+                                  folder=folder))
+            print("        next: " + tr("if it is a different folder, give the collection another \"name\" in "
+                                        "local-rag.json and run `local-rag sync` again."))
+            failed += 1
+            continue
+        options = sync_index_options(entry["raw"], ",".join(sorted(DEFAULT_EXTENSIONS)))
+        if action == "create":
+            code = run_self("index", str(folder), "--name", name, "--model", model, "--no-project-file", *options)
+        else:
+            code = run_self("index", "--name", target, "--no-project-file", *options,
+                            *(["--model", model] if item["rebuild"] else []))
+        if code != 0:
+            print(f"[fail] " + tr("{name}: indexing stopped with exit code {code}. Running `local-rag sync` again continues "
+                                  "it.", name=name, code=code))
+            failed += 1
+            continue
+        value = entry["id"] or project.new_id()
+        set_collection_id(target, value)
+        if not entry["id"]:
+            written = {"id": value, **{key: item for key, item in entry["raw"].items() if key != "id"}}
+            entry["raw"].clear()
+            entry["raw"].update(written)
+            project.save(found, data)
+        if target != name:
+            print(f"[warn] " + tr("{name}: on this PC the collection is called '{other}'. Scripts that use the name "
+                                  "from local-rag.json will not find it here.", name=name, other=target))
+        else:
+            print("[ok] " + tr("{name}: ready", name=name))
+    if args.plan:
+        print(tr("This was only the plan; nothing changed. To do it, run `local-rag sync`."))
+    if failed:
+        raise RagError(tr("{count} collections could not be made ready. See the [fail] lines above.", count=failed))
 
 
 def refresh_before_search(connection, metadata, config, name, mode, notices):
@@ -1339,6 +1642,7 @@ def command_list(args, _config):
         "model": metadata.get("model", ""),
         "auto_refresh": metadata.get("auto_refresh", "on"),
         "updated_at": metadata.get("updated_at", ""),
+        "id": metadata.get("id", ""),
     } for name, metadata, files, chunks in rows]
     if args.json:
         print(json.dumps({"collections": items}, ensure_ascii=False, indent=2))
@@ -1467,6 +1771,14 @@ def build_parser():
     index.add_argument("--auto-refresh", choices=("on", "off"), help=tr("pick up changed files before each search (on) "
                                                                         "or not (off)"))
     index.add_argument("--model", help=tr("embedding model (for a new collection, or to rebuild an existing one with another model)"))
+    index.add_argument("--no-project-file", action="store_true",
+                       help=tr("do not write the collection into the project's local-rag.json"))
+
+    sync = command("sync", tr("make the collections in the project's local-rag.json on this PC (create, reconnect, "
+                              "update)"))
+    sync.add_argument("path", nargs="?", help=tr("project folder or its local-rag.json (default: the current folder and "
+                                                 "its parents)"))
+    sync.add_argument("--plan", action="store_true", help=tr("only show what would be done"))
 
     search = command("search", tr("find chunks close to a question"))
     search.add_argument("question", help=tr("the question, in plain words"))
@@ -1490,6 +1802,8 @@ def build_parser():
     move.add_argument("--plan", action="store_true", help=tr("only show what would change"))
     move.add_argument("--force", action="store_true", help=tr("change it even when no file in the new folder has the same "
                                                               "content"))
+    move.add_argument("--no-project-file", action="store_true",
+                      help=tr("do not write the new folder into the project's local-rag.json"))
 
     remove = command("remove", tr("remove a collection (source documents stay)"))
     remove.add_argument("name", help=collection)
@@ -1550,7 +1864,7 @@ def index_job_key(args):
     try:
         if args.path:
             source = resolve_folder(args.path)
-            return find_collection_for_source(source) or validate_name(args.name or suggest_name(source))
+            return find_collection_for_source(source) or new_collection_name(args, source)
         return validate_name(args.name) if args.name else None
     except Exception:
         return None
@@ -1604,7 +1918,7 @@ def run_command(args):
             return mcp.serve()
         config = load_config()
         handlers = {"scan": command_scan, "index": command_index, "search": command_search,
-                    "list": command_list, "move": command_move}
+                    "list": command_list, "move": command_move, "sync": command_sync}
         handlers[args.command](args, config)
         return 0
     except KeyboardInterrupt:
