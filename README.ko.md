@@ -171,7 +171,7 @@ Ollama 설치 파일, 휴대용 Python, sqlite-vec, pypdf, 모델(Windows 기준
 
 ```sh
 local-rag --version        # 설치된 버전(바뀐 내용은 CHANGELOG.md)
-local-rag update --yes     # 최신 버전으로, 설정과 모델과 컬렉션은 그대로
+local-rag update           # 최신 버전으로, 설정과 모델과 컬렉션은 그대로
 local-rag check            # 설치 상태와 고칠 것
 local-rag uninstall --yes  # 명령, 스킬, MCP 설정을 지움. Ollama, 모델, ~/.local-rag는 남김
 ```

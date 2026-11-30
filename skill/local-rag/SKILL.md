@@ -15,7 +15,7 @@ This skill works the same in Claude Code, GitHub Copilot, Codex, Gemini CLI and 
 - If `local-rag` is not found, run the same command with the full path in the "local-rag on this PC" section at the end of this file. If that section or path is missing, tell the user local-rag is not installed and offer to install it (see https://github.com/ParkYoungWoong/local-rag).
 - Older project instructions may say `rag search ...` or `rag index ...` (the command of the older github-copilot-local-rag kit). Run the same thing with `local-rag` instead.
 - When you need a confirmation, do not rely on a question tool (choice dialogs). Write the question in your answer and end your turn; continue when the user replies. If a question tool says the user cannot answer, treat it as not confirmed.
-- Commands that delete or change the source folder (`local-rag remove`, `local-rag move`) run only after showing the preview and getting a confirmation.
+- `local-rag remove` deletes an index: show it with `--plan`, get a confirmation, then run it with `--yes`. Always pass `--plan` or `--yes` to it, because without them a terminal that looks interactive (such as VS Code's) asks a question and waits.
 - When the user names a folder ("the docs collection"), pick the collection from `local-rag list` whose source folder is that folder in the open project. Collection names look like 'project-folder-hash', so they differ from the folder name.
 - Pass on warnings and `[collection]` notice lines from the output before the answer.
 - If the output looks garbled, do not guess: run `local-rag check` and report what it says.
@@ -77,14 +77,14 @@ With auto refresh on, a few edited documents are picked up at search time withou
 Examples: "I moved the docs folder to the D drive", or a search notice saying the source folder cannot be found
 
 1. If the notice appeared during a search, answer first, then ask whether they moved the folder and where to. Do not tell the user to run `local-rag move`. Ask for the new location if you do not know it.
-2. Show the preview with `local-rag move <name> "<new path>"` and ask whether to switch. Say that files with the same content are not embedded again.
-3. After the confirmation run `local-rag move <name> "<new path>" --yes`, and if files changed or were added, continue with a refresh without conditions.
+2. When the user has said where the folder is now, run `local-rag move <name> "<new path>"` (no `--yes` needed). Files with the same content are not embedded again. If you are not sure it is the same folder, first show `local-rag move <name> "<new path>" --plan` and ask.
+3. If files changed or were added, continue with a refresh without conditions. If it refuses because no file has the same content, ask whether it is a different folder (then make a new collection) or the same one (then add `--force`).
 4. If creating a collection says the name already uses another folder, ask whether the folder moved or it is a different folder. For a different folder, use the other name shown in the output.
 
 ## 5. List, remove, auto refresh
 
 - List: `local-rag list`. For collections marked "source folder missing", go to job 4.
-- Remove: show what would be removed with `local-rag remove <name>` (without `--yes`), say the source documents are not deleted, and ask. After the confirmation, `local-rag remove <name> --yes`.
+- Remove: show what would be removed with `local-rag remove <name> --plan`, say the source documents are not deleted, and ask. After the confirmation, `local-rag remove <name> --yes`.
 - Auto refresh off or on: `local-rag index --name <name> --auto-refresh off` or `on`.
 
 ## 6. Choose an embedding model

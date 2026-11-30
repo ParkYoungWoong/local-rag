@@ -3358,9 +3358,9 @@ def command_update(args):
     branch = args.branch or "main"
     current = program_version(KIT)
     if (KIT / ".git").is_dir():
-        if not args.yes:
+        if args.plan:
             say(tr("Update plan: `git pull --ff-only` in {path}, then install again with the current settings.", path=KIT))
-            say(tr("To proceed, run the same command with --yes."))
+            say(tr("This was only the plan; nothing changed. To update, run `local-rag update`."))
             return 0
         subprocess.run(["git", "-C", str(KIT), "pull", "--ff-only"], check=True)
         pulled = program_version(KIT)
@@ -3377,10 +3377,10 @@ def command_update(args):
         return 0
     if latest and latest != current:
         say(tr("Update: local-rag {current} -> {latest}", current=current or "?", latest=latest))
-    if not args.yes:
+    if args.plan:
         say(tr("Update plan: download {url}, then install it into {path} with the current settings (models and "
                "collections stay).", url=url, path=KIT))
-        say(tr("To proceed, run the same command with --yes."))
+        say(tr("This was only the plan; nothing changed. To update, run `local-rag update`."))
         return 0
     import tempfile
     import zipfile
@@ -3409,14 +3409,18 @@ def command_uninstall(args):
     clients = mcp_module().clients()
     registered = [name for name in clients if mcp_module().registered(name, KIT)] + \
         [name for name in config.get("mcp") or [] if name == "claude-code"]
-    if not args.yes:
+    if args.plan or not args.yes:
         say(tr("To be removed: local-rag command registration (PATH, LOCAL_RAG_HOME, ready-to-use launcher), AI tool "
                "skills (~/.agents, ~/.claude, ~/.copilot) and MCP app entries. Ollama, models, the install folder with "
                "its indexes, and the auto-approve rules stay."))
         if registered:
             say(tr("MCP apps: {apps}", apps=", ".join(clients[name][0] for name in registered)))
-        say(tr("To remove them, add --yes."))
-        return 0
+        if args.plan or not interactive():
+            say(tr("To remove them, add --yes."))
+            return 0
+        if not ask_yes_no(tr("Remove them?"), default=False):
+            say(tr("Nothing removed."))
+            return 0
     (KIT / ".jobs" / "kit.json").unlink(missing_ok=True)  # so a reinstall after removal does not reuse the old result
     say(tr("Unregistered the local-rag command: {target}", target=configure_path(remove_only=True)))
     for path in remove_shim():
@@ -3509,7 +3513,8 @@ def build_parser():
     mcp_parser.add_argument("client", nargs="?")
     mcp_parser.add_argument("--write", action="store_true")
     update = commands.add_parser("update", help=tr("install the latest local-rag, keeping settings and collections"))
-    update.add_argument("--yes", "-y", action="store_true")
+    update.add_argument("--yes", "-y", action="store_true")  # accepted; update runs without it
+    update.add_argument("--plan", action="store_true")
     update.add_argument("--branch")
     update.add_argument("--force", action="store_true")
     update.add_argument("--no-browser", action="store_true")
@@ -3530,6 +3535,7 @@ def build_parser():
     copy.add_argument("--with-indexes", action="store_true")
     uninstall = commands.add_parser("uninstall")
     uninstall.add_argument("--yes", "-y", action="store_true")
+    uninstall.add_argument("--plan", action="store_true")
     return parser
 
 

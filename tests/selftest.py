@@ -127,13 +127,13 @@ def end_to_end(base):
     code, output = run("index", str(other), "--name", name)
     check(tr("10. Using the same name for another folder is refused, suggesting local-rag move or another name"),
           code != 0 and f"rag move {name}" in output and "--name" in output, output)
-    code, preview = run("move", name, str(moved))
+    code, preview = run("move", name, str(moved), "--plan")
     still = collection(run, name)
-    check(tr("11. local-rag move without --yes only previews"),
+    check(tr("11. local-rag move --plan only previews"),
           code == 0 and "내용이 같은 파일 2개" in preview and still and Path(still["source"]).name == "docs-a", preview)
-    code, output = run("move", name, str(moved), "--yes")
+    code, output = run("move", name, str(moved))
     code2, dry = run("index", "--name", name, "--dry-run")
-    check(tr("12. After local-rag move --yes, there is nothing to re-embed or delete"),
+    check(tr("12. local-rag move changes the folder without --yes, with nothing to re-embed or delete"),
           code == 0 and "다시 임베딩할 파일: 0개" in dry and "지울 파일: 0개" in dry, output + dry)
 
     nfd_copy = base / "외장 드라이브 흉내" / "docs-a"
@@ -172,7 +172,9 @@ def end_to_end(base):
     code, output = run("search", "출장 일비", "--name", name, "-k", "1")
     check(tr("17. With auto refresh off, search does not refresh and only shows a notice"), "자동 갱신이 꺼져 있어" in output and "6만 원" not in output, output)
     code, output = run("remove", name)
-    check(tr("18. remove without --yes deletes nothing"), collection(run, name) is not None, output)
+    code, planned = run("remove", name, "--plan", "--yes")
+    check(tr("18. remove --plan, or remove without --yes and without a terminal, deletes nothing"),
+          collection(run, name) is not None and "--yes" in output, output + planned)
     code, output = run("remove", name, "--yes")
     check(tr("19. remove --yes deletes only the index and keeps the source files"), collection(run, name) is None and existing("출장 규정.md").exists(), output)
 

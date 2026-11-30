@@ -13,8 +13,8 @@ local-rag index --name name [--file file,...] [--only pattern] [--rebuild] [--pr
                 [--desc text] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model model]
 local-rag search "question" (--name name | --all) [-k 5] [--refresh | --no-refresh] [--json]
 local-rag list [--json]
-local-rag move <name> <new folder> [--yes] [--force]
-local-rag remove <name> [--yes]
+local-rag move <name> <new folder> [--plan] [--force]
+local-rag remove <name> [--plan | --yes]
 local-rag models [--add model [--default]] [--recommend] [--json]
 local-rag eval [--set ko|en|<folder>] [--models a,b | catalog] [-k 5] [--json] [--save file]
 local-rag mcp
@@ -27,8 +27,8 @@ local-rag check
 | `index <folder>` | Creates a collection, or refreshes the collection of the same folder. Without a name it is 'project-folder-hash' (for example `memo1-wiki-3f9a`): the project is the nearest parent folder with a marker such as `.git`, `AGENTS.md` or `package.json`, and the hash is the first 4 characters of the SHA-1 of the folder path (longer on a clash) |
 | `index --name` | Re-embeds only changed files. `--file` only the given files, `--only` only files matching a pattern, `--rebuild` everything. When `--model` differs from the collection's model, a new index is built in a temporary file and swapped in |
 | `search` | Prints the closest chunks with rank, similarity, file, section title, modified date and text. With auto refresh on, changed files are indexed first (when that takes under 20 seconds) |
-| `move` | Points a collection to its source folder's new location. Files with the same content are not embedded again. Without `--yes` only a preview |
-| `remove` | Deletes the index file only. Without `--yes` it only shows what would be deleted |
+| `move` | Points a collection to its source folder's new location. Files with the same content are not embedded again. `--plan` only shows a preview |
+| `remove` | Deletes the index file only. In a terminal it asks first (`--yes` skips the question); `--plan`, or running without a terminal (AI tools), only shows what would be deleted |
 | `models` | The models local-rag knows: maker, license, languages, size, rough hardware needs, measured quality, whether downloaded, which collections use them. `--add` downloads a model and measures its speed (`--default` makes it the default for new collections). `--recommend` picks a model for this PC |
 | `eval` | Measures how well models find the right document (MRR@5, hit@1, hit@5) on the bundled sets or your own set (a folder with `docs/` and `questions.json` holding `[{"q": "...", "file": "docs/..."}]`). Indexes into a temporary folder; your collections are not touched |
 | `mcp` | Runs the MCP server over stdio for apps that cannot run commands (read-only tools `search` and `list_collections`) |
@@ -74,8 +74,8 @@ local-rag install [--yes] [--recommended] [--plan] [--json] [--home folder] [--h
                   [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
                   [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
                   [--openai-base-url URL] [--openai-key-env NAME]
-local-rag update [--yes] [--branch main] [--force]
-local-rag uninstall [--yes]
+local-rag update [--plan] [--branch main] [--force]
+local-rag uninstall [--plan | --yes]
 local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
 local-rag mcp-config [app] [--write]
 local-rag pack <external drive folder> [--os windows,mac] [--model model,...] [--with-indexes] [--no-browser]
@@ -88,8 +88,8 @@ Before installing, run the same commands with `python3 local_rag/cli.py ...` fro
 | Command | What it does |
 | --- | --- |
 | `install` | In a terminal without `--yes`: asks questions (language, document language, model with recommendation, skill folders, auto-approve rules, MCP apps), shows the plan and installs after a yes. Without a terminal (AI tools) or with `--plan`: only the plan; `--json` gives it as JSON. With `--yes`: installs. Options not given are kept from the current install, or use the defaults; `--recommended` uses the values recommended for this PC instead |
-| `update` | Shows the installed and the latest version (`3.0.0 -> 3.1.0`), downloads the latest and installs it over this one with the same settings (a clone used with `--here` is updated with `git pull --ff-only`). Does nothing when the latest version is already installed; `--force` installs it again |
-| `uninstall` | Removes the PATH entry, `LOCAL_RAG_HOME`, the launcher, the skills and the MCP entries. Ollama, models, the install folder with its collections and the auto-approve rules stay |
+| `update` | Shows the installed and the latest version (`3.0.0 -> 3.1.0`), downloads the latest and installs it over this one with the same settings (a clone used with `--here` is updated with `git pull --ff-only`). Does nothing when the latest version is already installed; `--force` installs it again, `--plan` only shows the plan |
+| `uninstall` | Removes the PATH entry, `LOCAL_RAG_HOME`, the launcher, the skills and the MCP entries. Ollama, models, the install folder with its collections and the auto-approve rules stay. Asks first like `remove` |
 | `recommend` | Detects the CPU, memory, GPU, disk and Ollama version and recommends a model for the documents' language, with alternatives and rough hardware needs |
 | `mcp-config` | Shows the MCP server entry for Claude Desktop, Cursor, VS Code, Gemini CLI, Codex or Claude Code; `--write` adds it |
 | `pack` | Prepares an offline bundle in one go: downloads the files, copies them to the external drive (without other systems' installers), verifies sizes and models, writes a guide file |
@@ -98,7 +98,7 @@ Before installing, run the same commands with `python3 local_rag/cli.py ...` fro
 
 What install does, in order: copies the program into the install folder (`~/.local-rag`), creates the virtual environment with sqlite-vec and pypdf, installs or starts Ollama, downloads the models (the default, the ones collections use, the ones carried in an offline bundle), measures the speed into `config.json`, registers the command, installs the skill, adds the auto-approve rules, registers MCP apps, takes over the older kit and imports its indexes, and runs the self-test. With files in `offline/` it does not go online. The progress page (`progress.html`) opens in the browser.
 
-`install --yes`, `update --yes`, `pack`, `prepare`, `copy-to` and `models --add` run one at a time like `index`, and running them again attaches to the running job (logs in `.jobs/`). `install --yes` shows the previous result instead of installing again when the same install succeeded within 10 minutes, the program files did not change and `check` finds no failure.
+`install --yes`, `update`, `pack`, `prepare`, `copy-to` and `models --add` run one at a time like `index`, and running them again attaches to the running job (logs in `.jobs/`). `install --yes` shows the previous result instead of installing again when the same install succeeded within 10 minutes, the program files did not change and `check` finds no failure.
 
 Where install changes the PC:
 

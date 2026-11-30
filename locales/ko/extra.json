@@ -100,7 +100,7 @@
   "To write it for you: `local-rag mcp-config <app> --write`": "직접 넣으려면: `local-rag mcp-config <앱> --write`",
   "Update plan: `git pull --ff-only` in {path}, then install again with the current settings.": "업데이트 계획: {path}에서 `git pull --ff-only` 뒤 지금 설정으로 다시 설치합니다.",
   "Update plan: download {url}, then install it into {path} with the current settings (models and collections stay).": "업데이트 계획: {url}을 받아 지금 설정으로 {path}에 설치합니다(모델과 컬렉션은 그대로).",
-  "To proceed, run the same command with --yes.": "진행하려면 같은 명령에 --yes를 붙여 실행하세요.",
+  "This was only the plan; nothing changed. To update, run `local-rag update`.": "계획만 보여 드렸고 아직 바꾸지 않았습니다. 업데이트하려면 `local-rag update`를 실행하세요.",
   "The download does not look like local-rag: {url}": "받은 파일이 local-rag가 아닌 것 같습니다: {url}",
   "To be removed: local-rag command registration (PATH, LOCAL_RAG_HOME, ready-to-use launcher), AI tool skills (~/.agents, ~/.claude, ~/.copilot) and MCP app entries. Ollama, models, the install folder with its indexes, and the auto-approve rules stay.": "지울 것: local-rag 명령 등록(PATH, LOCAL_RAG_HOME, 바로 쓰는 실행 파일), AI 도구 스킬(~/.agents, ~/.claude, ~/.copilot), MCP 앱 등록. Ollama, 모델, 색인이 든 설치 폴더, 자동 승인 규칙은 그대로 둡니다.",
   "MCP apps: {apps}": "MCP 앱: {apps}",
@@ -174,5 +174,7 @@
   "Ollama runs as a system service on this PC and keeps its models in {folder}, which needs administrator rights. Copy the model files with `sudo cp -r \"{source}/.\" {folder}/` and `sudo chown -R ollama:ollama {folder}`, then run the same command again.": "이 PC의 Ollama는 시스템 서비스로 돌고 모델을 {folder}에 두며, 이 폴더는 관리자 권한이 필요합니다. `sudo cp -r \"{source}/.\" {folder}/`와 `sudo chown -R ollama:ollama {folder}`로 모델 파일을 복사한 뒤 같은 명령을 다시 실행하세요.",
   "44. Install refuses a folder that already holds other files (an empty or local-rag folder is fine)": "44. 다른 파일이 든 폴더에는 설치하지 않음(빈 폴더나 local-rag 폴더는 됨)",
   "Update: local-rag {current} -> {latest}": "업데이트: local-rag {current} -> {latest}",
-  "The latest version is already installed: local-rag {version}. Nothing to update (--force installs it again).": "최신 버전이 이미 설치돼 있습니다: local-rag {version}. 업데이트할 것이 없습니다(그래도 다시 설치하려면 --force)."
+  "The latest version is already installed: local-rag {version}. Nothing to update (--force installs it again).": "최신 버전이 이미 설치돼 있습니다: local-rag {version}. 업데이트할 것이 없습니다(그래도 다시 설치하려면 --force).",
+  "Remove them?": "지울까요?",
+  "Nothing removed.": "지우지 않았습니다."
 }

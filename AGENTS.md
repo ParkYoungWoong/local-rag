@@ -20,7 +20,7 @@ Change the files in this folder only when the user asks you to work on local-rag
 
 ## Long commands
 
-`install --yes`, `update --yes`, `pack`, `prepare`, `models --add` and `index` take minutes to an hour depending on the PC.
+`install --yes`, `update`, `pack`, `prepare`, `models --add` and `index` take minutes to an hour depending on the PC.
 
 1. Allow a long wait (60 minutes or more) and wait for the `[job end]` line at the end. It says `ok` or `failed (exit code N)`.
 2. If your tool returns before that line, the command is still running. Read the rest of the output, or run the same command again: it attaches to the running job, or continues a stopped one. An install that succeeded within the last 10 minutes and still checks out is shown again instead of repeated.
@@ -36,6 +36,8 @@ Network: never turn off certificate checks; if a proxy blocks downloads, say an 
 ## Asking for confirmation
 
 Do not rely on a question tool (choice dialogs). Write the question in your answer and end your turn; continue when the user replies. If a question tool says the user cannot answer, treat it as not confirmed and do not run commands that change PC settings.
+
+`local-rag install`, `remove` and `uninstall` ask a person at a terminal. From an AI tool always pass `--plan` (only the plan) or `--yes` (after the user agreed): a terminal that looks interactive (such as VS Code's) would wait for typing. `update` and `move` run as soon as they are called; `--plan` shows only the plan.
 
 ## Install
 
@@ -55,7 +57,7 @@ The install scripts find a Python 3.10+ that can load SQLite extensions, or down
 
 ## Update
 
-Run `local-rag update` to see the plan with the version change (`Update: local-rag 3.0.0 -> 3.1.0`), then `local-rag update --yes`. If it says the latest version is already installed, tell the user and stop. What changed is in `CHANGELOG.md`. It downloads the latest version and installs it over the current one, keeping the settings, models and collections. On a PC without internet, bring a new offline bundle and install from it.
+Run `local-rag update` and wait as in [Long commands](#long-commands). It shows the version change (`Update: local-rag 3.1.0 -> 4.0.0`), downloads the latest version and installs it over the current one, keeping the settings, models and collections. If it says the latest version is already installed, tell the user. `local-rag update --plan` only shows the plan. What changed is in `CHANGELOG.md`. On a PC without internet, bring a new offline bundle and install from it.
 
 ## Check
 
@@ -71,7 +73,7 @@ On a PC with internet access, prepares a folder for a PC without internet (for e
 
 ## Uninstall
 
-`local-rag uninstall` shows what will be removed; after the confirmation run it with `--yes`. Ollama, models, the install folder with its collections and the auto-approve rules stay.
+`local-rag uninstall --plan` shows what will be removed; after the confirmation run `local-rag uninstall --yes`. Ollama, models, the install folder with its collections and the auto-approve rules stay.
 
 ## Working on local-rag itself
 

@@ -69,7 +69,7 @@
   "- New folder: {path}": "- 새 폴더: {path}",
   "Files with the same content: {matched} (not re-embedded), changed files: {changed}, new files: {added}, files missing from the new folder: {missing}": "내용이 같은 파일 {matched}개(다시 임베딩하지 않음), 바뀐 파일 {changed}개, 새 파일 {added}개, 새 폴더에 없는 파일 {missing}개",
   "No file in the new folder has the same content. If it is a different folder, create a new collection (`local-rag index \"{path}\" --name <new name>`). To change it anyway, add --force.": "새 폴더에 내용이 같은 파일이 하나도 없습니다. 다른 폴더라면 새 컬렉션으로 만드세요(`local-rag index \"{path}\" --name <새 이름>`). 그래도 바꾸려면 --force를 붙이세요.",
-  "Nothing changed yet. To change it, run `local-rag move {name} \"{path}\" --yes`.": "아직 바꾸지 않았습니다. 바꾸려면 `local-rag move {name} \"{path}\" --yes`를 실행하세요.",
+  "This was only the plan; nothing changed. To change it, run `local-rag move {name} \"{path}\"`.": "계획만 보여 드렸고 아직 바꾸지 않았습니다. 바꾸려면 `local-rag move {name} \"{path}\"`를 실행하세요.",
   "Source folder changed. {count} files with the same content are kept as they are.": "원본 폴더를 바꿨습니다. 내용이 같은 파일 {count}개는 그대로 씁니다.",
   "Update the rest ({changed} changed, {added} new, {missing} missing) with `local-rag index --name {name}`. If auto refresh is on, the next search also picks them up.": "나머지(바뀐 {changed}개, 새 {added}개, 없는 {missing}개)는 `local-rag index --name {name}`으로 갱신하세요. 자동 갱신이 켜져 있으면 다음 검색 때도 반영됩니다.",
   "[{name}] --no-refresh: searching the existing index without refreshing.": "[{name}] --no-refresh로 갱신하지 않고 기존 색인으로 검색합니다.",
@@ -112,5 +112,6 @@
   "check the installation on this PC": "이 PC의 설치 상태 점검",
   "-k must be 1 or more.": "-k는 1 이상이어야 합니다.",
   "index collection '{name}'": "컬렉션 '{name}' 색인",
-  "Stopped. Finished files are saved, so running the same command again continues where it left off.": "중단했습니다. 끝난 파일은 저장되어 있으니 같은 명령을 다시 실행하면 이어서 합니다."
+  "Stopped. Finished files are saved, so running the same command again continues where it left off.": "중단했습니다. 끝난 파일은 저장되어 있으니 같은 명령을 다시 실행하면 이어서 합니다.",
+  "Remove collection '{name}'? Only its index file is deleted ({path}); the source documents stay.": "컬렉션 '{name}'을 지울까요? 색인 파일({path})만 지우고 원본 문서는 그대로 둡니다."
 }

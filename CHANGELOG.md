@@ -2,6 +2,13 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 4.0.0 - 2026-12-01
+
+Commands run when you type them: typing the command is the decision. `local-rag update` and `local-rag move` used to show only a plan without `--yes`, so this is a major version.
+
+- `local-rag update` and `local-rag move` run right away. `--plan` shows what they would do without changing anything, and `--yes` is still accepted.
+- `local-rag remove` and `local-rag uninstall`, which delete things, ask `[y/N]` in a terminal. `--yes` skips the question; `--plan`, or running without a terminal (AI tools), shows only what would be removed.
+
 ## 3.1.0 - 2026-12-01
 
 - `local-rag update` shows the installed and the latest version (for example `3.0.0 -> 3.1.0`) and does nothing when the latest version is already installed (`--force` installs it again).

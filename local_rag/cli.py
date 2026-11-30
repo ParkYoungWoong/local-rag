@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "3.1.0"
+TOOL_VERSION = "4.0.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -1210,9 +1210,9 @@ def command_move(args, config):
             raise RagError(tr("No file in the new folder has the same content. If it is a different folder, create a new "
                               "collection (`local-rag index \"{path}\" --name <new name>`). To change it anyway, add --force.",
                               path=new_root))
-        if not args.yes:
-            print(tr("Nothing changed yet. To change it, run `local-rag move {name} \"{path}\" --yes`.", name=args.name,
-                     path=new_root))
+        if args.plan:
+            print(tr("This was only the plan; nothing changed. To change it, run `local-rag move {name} \"{path}\"`.",
+                     name=args.name, path=new_root))
             return
         connection.execute("BEGIN")
         try:
@@ -1401,12 +1401,25 @@ def command_remove(args):
     path = INDEX_DIR / f"{validate_name(args.name)}.db"
     if not path.exists():
         raise RagError(tr("Collection '{name}' does not exist.", name=args.name))
-    if not args.yes:
-        print(tr("Nothing removed yet. File to remove: {path}\nThe source documents are never removed. "
-                 "To remove it, run `local-rag remove {name} --yes`.", path=path, name=args.name))
-        return
+    if args.plan or not args.yes:
+        answer = None if args.plan else confirm(tr("Remove collection '{name}'? Only its index file is deleted ({path}); "
+                                                   "the source documents stay.", name=args.name, path=path))
+        if answer is None:
+            print(tr("Nothing removed yet. File to remove: {path}\nThe source documents are never removed. "
+                     "To remove it, run `local-rag remove {name} --yes`.", path=path, name=args.name))
+            return
+        if not answer:
+            print(tr("Nothing removed."))
+            return
     remove_db_files(path)
     print(tr("Removed the DB file of collection '{name}'. The source documents are untouched.", name=args.name))
+
+
+def confirm(question):
+    """A person's yes or no at a terminal; None when nobody can answer (AI tools, pipes)."""
+    sys.path.insert(0, str(HERE))
+    import kit
+    return kit.ask_yes_no(question, default=False) if kit.interactive() else None
 
 
 def command_check(_args):
@@ -1459,12 +1472,14 @@ def build_parser():
     move = commands.add_parser("move", parents=[common], help=tr("set the new path after moving a source folder"))
     move.add_argument("name")
     move.add_argument("path")
-    move.add_argument("--yes", action="store_true")
+    move.add_argument("--yes", action="store_true")  # accepted; move runs without it
+    move.add_argument("--plan", action="store_true")
     move.add_argument("--force", action="store_true")
 
     remove = commands.add_parser("remove", parents=[common], help=tr("remove a collection (source documents stay)"))
     remove.add_argument("name")
     remove.add_argument("--yes", action="store_true")
+    remove.add_argument("--plan", action="store_true")
 
     models = commands.add_parser("models", parents=[common], help=tr("available and downloaded embedding models"))
     models.add_argument("--add", metavar=tr("MODEL"),

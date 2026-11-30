@@ -13,8 +13,8 @@ local-rag index --name 이름 [--file 파일,...] [--only 패턴] [--rebuild] [-
                 [--desc 설명] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model 모델]
 local-rag search "질문" (--name 이름 | --all) [-k 5] [--refresh | --no-refresh] [--json]
 local-rag list [--json]
-local-rag move <이름> <새 폴더> [--yes] [--force]
-local-rag remove <이름> [--yes]
+local-rag move <이름> <새 폴더> [--plan] [--force]
+local-rag remove <이름> [--plan | --yes]
 local-rag models [--add 모델 [--default]] [--recommend] [--json]
 local-rag eval [--set ko|en|<폴더>] [--models a,b | catalog] [-k 5] [--json] [--save 파일]
 local-rag mcp
@@ -27,8 +27,8 @@ local-rag check
 | `index <폴더>` | 컬렉션을 만듦. 같은 폴더의 컬렉션이 있으면 그것을 갱신. 이름을 안 주면 '프로젝트-폴더-해시'(예: `memo1-wiki-3f9a`). 프로젝트는 가장 가까운 상위 폴더 중 `.git`, `AGENTS.md`, `package.json` 같은 표시가 있는 곳이고, 해시는 폴더 경로의 SHA-1 앞 4자리(겹치면 더 길게) |
 | `index --name` | 바뀐 파일만 다시 임베딩. `--file`은 지정한 파일만, `--only`는 패턴에 맞는 파일만, `--rebuild`는 전부. `--model`이 컬렉션의 모델과 다르면 임시 파일에 새로 만든 뒤 바꿔 끼움 |
 | `search` | 가까운 조각을 순위, 유사도, 파일, 절 제목, 수정일, 본문과 함께 출력. 자동 갱신이 켜져 있으면 바뀐 파일을 먼저 반영(20초 안에 끝날 때) |
-| `move` | 원본 폴더를 옮겼을 때 새 위치를 알려 줌. 내용이 같은 파일은 다시 임베딩하지 않음. `--yes` 없이는 미리보기만 |
-| `remove` | 색인 파일만 지움. `--yes` 없이는 지울 것만 보여 줌 |
+| `move` | 원본 폴더를 옮겼을 때 새 위치를 알려 줌. 내용이 같은 파일은 다시 임베딩하지 않음. `--plan`이면 미리보기만 |
+| `remove` | 색인 파일만 지움. 터미널에서는 먼저 물어보고(`--yes`면 묻지 않음), `--plan`이거나 터미널이 아니면(AI 도구) 지울 것만 보여 줌 |
 | `models` | local-rag가 아는 모델: 만든 곳, 라이선스, 언어, 크기, 대략적인 권장 사양, 측정한 품질, 받았는지, 쓰는 컬렉션. `--add`는 모델을 받고 속도를 잼(`--default`면 새 컬렉션의 기본). `--recommend`는 이 PC에 맞는 모델을 추천 |
 | `eval` | 모델이 맞는 문서를 얼마나 잘 찾는지(MRR@5, hit@1, hit@5) 내장 평가 세트나 내 평가 세트(`docs/`와 `[{"q": "...", "file": "docs/..."}]` 모양의 `questions.json`이 든 폴더)로 잼. 임시 폴더에 색인하므로 내 컬렉션은 그대로 |
 | `mcp` | 명령을 실행할 수 없는 앱을 위한 MCP 서버를 stdio로 실행(읽기 전용 도구 `search`, `list_collections`) |
@@ -74,8 +74,8 @@ local-rag install [--yes] [--recommended] [--plan] [--json] [--home 폴더] [--h
                   [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
                   [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
                   [--openai-base-url URL] [--openai-key-env 이름]
-local-rag update [--yes] [--branch main] [--force]
-local-rag uninstall [--yes]
+local-rag update [--plan] [--branch main] [--force]
+local-rag uninstall [--plan | --yes]
 local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
 local-rag mcp-config [앱] [--write]
 local-rag pack <외장 드라이브 폴더> [--os windows,mac] [--model 모델,...] [--with-indexes] [--no-browser]
@@ -88,8 +88,8 @@ local-rag copy-to <폴더> [--with-indexes]
 | 명령 | 하는 일 |
 | --- | --- |
 | `install` | 터미널에서 `--yes` 없이 실행하면 질문(언어, 문서 언어, 추천이 붙은 모델, 스킬 폴더, 자동 승인 규칙, MCP 앱)을 하고 계획을 보여 준 뒤 확인을 받고 설치. 터미널이 아니거나(AI 도구) `--plan`이면 계획만, `--json`은 JSON으로. `--yes`면 설치. 주지 않은 옵션은 지금 설치의 값을 유지하거나 기본값을 쓰고, `--recommended`면 이 PC에 맞춘 추천값을 씀 |
-| `update` | 설치된 버전과 최신 버전(`3.0.0 -> 3.1.0`)을 보여 주고, 최신 버전을 받아 같은 설정으로 덮어 설치(`--here`로 쓰는 git 클론은 `git pull --ff-only`). 최신 버전이 이미 설치돼 있으면 아무것도 하지 않고, `--force`면 다시 설치 |
-| `uninstall` | PATH, `LOCAL_RAG_HOME`, 실행 파일, 스킬, MCP 등록을 지움. Ollama, 모델, 컬렉션이 든 설치 폴더, 자동 승인 규칙은 남김 |
+| `update` | 설치된 버전과 최신 버전(`3.0.0 -> 3.1.0`)을 보여 주고, 최신 버전을 받아 같은 설정으로 덮어 설치(`--here`로 쓰는 git 클론은 `git pull --ff-only`). 최신 버전이 이미 설치돼 있으면 아무것도 하지 않고, `--force`면 다시 설치, `--plan`이면 계획만 |
+| `uninstall` | PATH, `LOCAL_RAG_HOME`, 실행 파일, 스킬, MCP 등록을 지움. Ollama, 모델, 컬렉션이 든 설치 폴더, 자동 승인 규칙은 남김. `remove`처럼 먼저 물어봄 |
 | `recommend` | CPU, 메모리, GPU, 디스크, Ollama 버전을 보고 문서 언어에 맞는 모델을 대안, 대략적인 권장 사양과 함께 추천 |
 | `mcp-config` | Claude Desktop, Cursor, VS Code, Gemini CLI, Codex, Claude Code에 넣을 MCP 서버 설정을 보여 줌. `--write`면 직접 넣음 |
 | `pack` | 반입 준비를 한 번에: 재료 받기, 외장 드라이브로 복사(다른 운영체제의 설치 파일은 뺌), 크기와 모델 확인, 안내 파일 작성 |
@@ -98,7 +98,7 @@ local-rag copy-to <폴더> [--with-indexes]
 
 설치 순서: 프로그램을 설치 폴더(`~/.local-rag`)로 복사, sqlite-vec와 pypdf가 든 가상 환경, Ollama 설치나 실행, 모델 받기(기본 모델, 컬렉션이 쓰는 모델, 반입한 모델), 속도를 재서 `config.json`에 저장, 명령 등록, 스킬 설치, 자동 승인 규칙, MCP 앱 등록, 예전 키트 인계와 색인 가져오기, 자체 시험. `offline/`에 파일이 있으면 인터넷에 접속하지 않습니다. 진행 상황 화면(`progress.html`)이 브라우저에 열립니다.
 
-`install --yes`, `update --yes`, `pack`, `prepare`, `copy-to`, `models --add`도 `index`처럼 한 번에 하나만 돌고, 다시 실행하면 진행 중인 작업에 이어 붙습니다(기록은 `.jobs/`). `install --yes`는 같은 설치가 10분 안에 성공으로 끝났고, 프로그램 파일이 그대로이며, `check`에 실패가 없으면 다시 하지 않고 그 결과를 보여 줍니다.
+`install --yes`, `update`, `pack`, `prepare`, `copy-to`, `models --add`도 `index`처럼 한 번에 하나만 돌고, 다시 실행하면 진행 중인 작업에 이어 붙습니다(기록은 `.jobs/`). `install --yes`는 같은 설치가 10분 안에 성공으로 끝났고, 프로그램 파일이 그대로이며, `check`에 실패가 없으면 다시 하지 않고 그 결과를 보여 줍니다.
 
 설치가 PC 설정을 바꾸는 곳:
 
