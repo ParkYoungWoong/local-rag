@@ -1,10 +1,10 @@
-"""오래 걸리는 명령(색인, 설치, 반입 준비)을 한 번에 하나만 실행하고, 다시 실행하면 진행 중인 작업에 이어 붙는다.
+"""Run one long command (index, install, offline packing) at a time; running it again attaches to the job in progress.
 
-AI 도구는 오래 걸리는 명령을 기다리다가 먼저 돌아오는 일이 많다. 이때 명령은 꺼지지 않고 뒤에서 계속 돈다.
-AI가 같은 명령을 다시 실행해도 작업이 두 번 돌지 않게 하고, 진행 상황과 결과를 이어서 보여 준다.
-앞선 작업이 중간에 꺼졌으면(AI 도구를 닫음 등) 다시 실행한 쪽이 이어서 진행한다.
+AI tools often return before a long command finishes, while the command keeps running in the background.
+If the AI runs the same command again, the job does not run twice; the new run shows the progress and result.
+If the earlier job stopped partway (the AI tool was closed, for example), the new run continues it.
 
-표준 라이브러리만 쓴다(설치 도우미 kit.py와 rag.py가 함께 쓴다).
+Standard library only (shared by the installer kit.py and cli.py).
 """
 import json
 import os
@@ -14,13 +14,17 @@ import threading
 import time
 from pathlib import Path
 
+from i18n import tr
+
 IS_WINDOWS = os.name == "nt"
 if IS_WINDOWS:
     import msvcrt
 else:
     import fcntl
 
-END_MARK = "[작업 끝]"
+# Fixed markers that AI tools look for. Never translated.
+START_MARK = "[job start]"
+END_MARK = "[job end]"
 HEARTBEAT_SECONDS = 30
 TAIL_LINES = 30
 
@@ -72,13 +76,13 @@ def _write_json(path, data):
             os.replace(temporary, path)
             return
         except PermissionError:
-            # Windows는 다른 프로세스가 읽는 중이면 바꿔 끼우지 못한다. 잠깐 뒤 다시 한다.
+            # Windows cannot replace a file another process is reading. Retry shortly.
             time.sleep(0.05)
     temporary.unlink(missing_ok=True)
 
 
 def is_running(folder, key):
-    """이 key의 작업이 지금 돌고 있는지(잠금을 잡은 프로세스가 있는지)."""
+    """Whether the job for this key is running now (some process holds the lock)."""
     lock_path = _paths(folder, key)[0]
     if not lock_path.exists():
         return False
@@ -98,16 +102,16 @@ def is_running(folder, key):
 def duration(seconds):
     seconds = int(max(seconds, 0))
     if seconds < 60:
-        return f"{seconds}초"
+        return tr("{seconds}s", seconds=seconds)
     minutes, seconds = divmod(seconds, 60)
     if minutes < 60:
-        return f"{minutes}분 {seconds}초"
+        return tr("{minutes}m {seconds}s", minutes=minutes, seconds=seconds)
     hours, minutes = divmod(minutes, 60)
-    return f"{hours}시간 {minutes}분"
+    return tr("{hours}h {minutes}m", hours=hours, minutes=minutes)
 
 
 class _Tee:
-    """출력을 원래 화면과 작업 기록 파일에 함께 쓴다. 화면 쪽이 닫혀도(AI 도구가 먼저 돌아감) 작업은 계속한다."""
+    """Write output to both the original stream and the job log. Keep working even if the stream closes (the AI tool returned early)."""
 
     def __init__(self, stream, log, lock, touch):
         self._stream, self._log, self._lock, self._touch = stream, log, lock, touch
@@ -150,7 +154,7 @@ def _say(text):
 
 
 def _follow(paths, state):
-    """잠금이 풀릴 때까지 작업 기록을 이어서 보여 준다. 기록에 끝 표시가 있었는지 돌려준다."""
+    """Follow the job log until the lock is released. Return whether the log had the end marker."""
     lock_path, _, log_path = paths
     started = float(state.get("started") or time.time())
     try:
@@ -159,7 +163,7 @@ def _follow(paths, state):
         data = b""
     lines = data.decode("utf-8", errors="replace").splitlines()
     if len(lines) > TAIL_LINES:
-        _say(f"  (앞의 {len(lines) - TAIL_LINES}줄은 줄였습니다)")
+        _say("  " + tr("(skipped the first {count} lines)", count=len(lines) - TAIL_LINES))
     for line in lines[-TAIL_LINES:]:
         _say(line)
     ended = any(line.startswith(END_MARK) for line in lines)
@@ -188,7 +192,7 @@ def _follow(paths, state):
                 _say(line)
             return ended
         if time.time() - quiet_since >= HEARTBEAT_SECONDS:
-            _say(f"  ...아직 진행 중입니다(경과 {duration(time.time() - started)})")
+            _say("  ..." + tr("still running ({elapsed} elapsed)", elapsed=duration(time.time() - started)))
             quiet_since = time.time()
         time.sleep(1)
 
@@ -212,7 +216,7 @@ def _hold(paths, signature, title, work):
     hangup = None
     if hasattr(signal, "SIGHUP"):
         try:
-            # 터미널이 닫혀도 작업을 끝까지 한다(다시 실행하면 결과를 볼 수 있다).
+            # Finish the job even if the terminal closes (running again shows the result).
             hangup = signal.signal(signal.SIGHUP, signal.SIG_IGN)
         except (ValueError, OSError):
             hangup = None
@@ -220,14 +224,14 @@ def _hold(paths, signature, title, work):
     def heartbeat():
         while not stop.wait(5):
             if time.time() - last[0] >= HEARTBEAT_SECONDS:
-                _say(f"  ...아직 진행 중입니다(경과 {duration(time.time() - started)})")
+                _say("  ..." + tr("still running ({elapsed} elapsed)", elapsed=duration(time.time() - started)))
 
     beat = threading.Thread(target=heartbeat, daemon=True)
     beat.start()
     code = 1
     try:
-        _say(f"[작업 시작] {title}. AI 도구가 기다리다 먼저 돌아와도 같은 명령을 다시 실행하면, "
-             "진행 중이면 이어서 보여 주고 멈췄으면 이어서 진행합니다.")
+        _say(f"{START_MARK} " + tr("{title}. If the AI tool returns before this ends, run the same command again: "
+                                   "it shows the job if it is still running, or continues it if it stopped.", title=title))
         result = work()
         code = 0 if result is None else int(result)
     except KeyboardInterrupt:
@@ -236,13 +240,13 @@ def _hold(paths, signature, title, work):
     except SystemExit as error:
         code = error.code if isinstance(error.code, int) else 1
         raise
-    except Exception as error:  # 오류도 기록에 남겨야 이어 붙은 쪽이 볼 수 있다.
-        _say(f"오류: {error}")
+    except Exception as error:  # Log errors too, so an attached run can see them.
+        _say(f"error: {error}")
         code = 1
     finally:
         stop.set()
-        _say(f"{END_MARK} {title}: " + ("성공" if code == 0 else f"실패(종료 코드 {code})")
-             + f", 걸린 시간 {duration(time.time() - started)}")
+        _say(f"{END_MARK} " + ("ok" if code == 0 else f"failed (exit code {code})") + ": "
+             + tr("{title}, took {elapsed}", title=title, elapsed=duration(time.time() - started)))
         _write_json(state_path, {"pid": os.getpid(), "title": title, "signature": signature, "started": started,
                                  "status": "done", "code": code, "ended": time.time()})
         sys.stdout, sys.stderr = originals
@@ -256,13 +260,13 @@ def _hold(paths, signature, title, work):
 
 
 def run(folder, key, signature, title, work, reuse_seconds=0, reuse_ok=None):
-    """work()를 이 key로 한 번에 하나만 실행하고 종료 코드를 돌려준다.
+    """Run work() for this key, one at a time, and return its exit code.
 
-    - 같은 작업(signature가 같음)이 돌고 있으면 그 작업에 이어 붙어 진행 상황과 결과를 보여 준다.
-    - 다른 작업이 돌고 있으면 끝날 때까지 기다렸다가 이 작업을 시작한다.
-    - 앞선 작업이 중간에 꺼졌으면 이 작업을 이어서 진행한다(작업은 다시 실행해도 이어서 되게 만들어져 있다).
-    - reuse_seconds가 있으면, 같은 작업이 그 시간 안에 성공으로 끝났고 reuse_ok()도 참일 때(그 사이 지우거나 바뀐 것이 없을 때)
-      다시 하지 않고 그 결과를 보여 준다.
+    - If the same job (same signature) is running, attach to it and show its progress and result.
+    - If a different job is running, wait until it ends, then start this one.
+    - If the earlier job stopped partway, continue with this one (jobs are built to resume when run again).
+    - With reuse_seconds, if the same job succeeded within that time and reuse_ok() is true (nothing was removed
+      or changed since), show that result instead of running again.
     """
     folder = Path(folder)
     try:
@@ -274,7 +278,7 @@ def run(folder, key, signature, title, work, reuse_seconds=0, reuse_ok=None):
         try:
             fd = os.open(paths[0], os.O_RDWR | os.O_CREAT, 0o644)
         except OSError:
-            return work() or 0  # 잠금 파일을 못 만드는 곳이면 그냥 실행한다.
+            return work() or 0  # Where the lock file cannot be created, just run it.
         if _try_lock(fd):
             try:
                 state = _read_json(paths[1]) or {}
@@ -282,12 +286,13 @@ def run(folder, key, signature, title, work, reuse_seconds=0, reuse_ok=None):
                         and state.get("signature") == signature
                         and time.time() - float(state.get("ended") or 0) < reuse_seconds
                         and (reuse_ok is None or reuse_ok())):
-                    _say(f"같은 작업({state.get('title', title)})이 {duration(time.time() - float(state['ended']))} 전에 "
-                         "성공으로 끝났습니다. 다시 하지 않고 그때의 결과를 보여 줍니다.")
+                    _say(tr("The same job ({title}) finished successfully {ago} ago. "
+                            "Showing that result instead of running it again.",
+                            title=state.get("title", title), ago=duration(time.time() - float(state["ended"]))))
                     try:
                         lines = paths[2].read_text(encoding="utf-8", errors="replace").splitlines()
                     except OSError:
-                        lines = [f"{END_MARK} {title}: 성공"]
+                        lines = [f"{END_MARK} ok: {title}"]
                     for line in lines[-TAIL_LINES:]:
                         _say(line)
                     return 0
@@ -300,14 +305,16 @@ def run(folder, key, signature, title, work, reuse_seconds=0, reuse_ok=None):
         same = state.get("signature") == signature
         since = duration(time.time() - float(state.get("started") or time.time()))
         if same:
-            _say(f"같은 작업({state.get('title', title)})이 {since} 전부터 진행 중입니다. 새로 시작하지 않고 "
-                 "진행 상황과 결과를 이어서 보여 줍니다.")
+            _say(tr("The same job ({title}) has been running for {since}. "
+                    "Not starting a new one; showing its progress and result.",
+                    title=state.get("title", title), since=since))
         else:
-            _say(f"다른 작업({state.get('title', '알 수 없음')})이 {since} 전부터 진행 중입니다. "
-                 f"끝나면 이어서 이 작업({title})을 시작합니다.")
+            _say(tr("Another job ({other}) has been running for {since}. "
+                    "This job ({title}) will start when it ends.",
+                    other=state.get("title", tr("unknown")), since=since, title=title))
         ended = _follow(paths, state)
         state = _read_json(paths[1]) or {}
         if same and ended and state.get("status") == "done":
             return int(state.get("code") or 0)
         if not ended:
-            _say("앞선 작업이 중간에 멈췄습니다. 이어서 진행합니다.")
+            _say(tr("The previous job stopped partway. Continuing it."))

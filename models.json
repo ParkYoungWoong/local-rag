@@ -1,41 +1,314 @@
 {
   "default": "embeddinggemma:300m",
+  "about": "Embedding models local-rag knows. query/document are the input formats each model card recommends ({question}, {instruction}, {title}, {text}). size_mb is the Ollama download, ram_gb the rough memory while indexing, tier the hardware class (light, standard, large, xlarge). quality is MRR@5 measured with `local-rag eval` on the bundled eval/ko and eval/en sets (null when not measured). Models not listed here still work, without input formats.",
   "models": [
     {
       "name": "embeddinggemma:300m",
       "label": "EmbeddingGemma 300M",
       "maker": "Google",
-      "country": "미국",
+      "country": "United States",
+      "base": "Gemma 3",
       "license": "Gemma Terms of Use",
+      "languages": "multilingual",
       "size_mb": 622,
+      "ram_gb": 1.5,
       "dimension": 768,
-      "note": "기본 모델입니다. 키트의 한국어 시험에서 Qwen3와 비슷한 검색 품질이었고, 색인은 Windows에서 약 5~9배, Mac에서 약 2.5배 빨랐습니다(PC마다 다름). 한 조각에 2K 토큰까지 받으며 키트의 1,000자 조각에는 충분합니다. 라이선스는 Gemma 이용 약관이고, Ollama 0.11.10 이상이 필요합니다.",
+      "context": 2048,
+      "min_ollama": "0.11.10",
+      "tier": "light",
       "query": "task: search result | query: {question}",
-      "document": "title: {title} | text: {text}"
+      "document": "title: {title} | text: {text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Default. Small and fast with strong multilingual quality. Accepts up to 2K tokens per chunk, plenty for local-rag's 1,000-character chunks.",
+        "ko": "기본 모델입니다. 작고 빠르면서 여러 언어의 검색 품질이 좋습니다. 한 조각에 2K 토큰까지 받아 local-rag의 1,000자 조각에는 충분합니다."
+      }
+    },
+    {
+      "name": "embeddinggemma-2:270m",
+      "label": "EmbeddingGemma 2 270M",
+      "maker": "Google",
+      "country": "United States",
+      "base": "Gemma 4",
+      "license": "Apache-2.0",
+      "languages": "multilingual",
+      "size_mb": 378,
+      "ram_gb": 1,
+      "dimension": 512,
+      "context": 8192,
+      "min_ollama": "0.36.0",
+      "tier": "light",
+      "query": "task: search result | query: {question}",
+      "document": "title: {title} | text: {text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Second generation of EmbeddingGemma (2026), Apache-2.0 license, smaller download. Needs Ollama 0.36 or later.",
+        "ko": "EmbeddingGemma 2세대(2026)이고 라이선스가 Apache-2.0이며 파일이 더 작습니다. Ollama 0.36 이상이 필요합니다."
+      }
     },
     {
       "name": "qwen3-embedding:0.6b",
       "label": "Qwen3 Embedding 0.6B",
       "maker": "Alibaba",
-      "country": "중국",
+      "country": "China",
+      "base": "Qwen3",
       "license": "Apache-2.0",
+      "languages": "multilingual",
       "size_mb": 639,
+      "ram_gb": 1.5,
       "dimension": 1024,
-      "note": "이전 기본 모델이라 업데이트 전에 만든 컬렉션은 이 모델을 씁니다. 라이선스가 Apache-2.0이고, 한 조각에 32K 토큰까지 받아 긴 문서도 잘리지 않습니다. 색인은 기본 모델보다 느립니다.",
-      "query": "Instruct: {instruction}\nQuery: {question}",
-      "document": "{title}\n{text}"
+      "context": 32768,
+      "min_ollama": null,
+      "tier": "standard",
+      "query": "Instruct: {instruction}\nQuery:{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Long context (32K tokens) and Apache-2.0. Indexes several times slower than EmbeddingGemma on CPU-only PCs.",
+        "ko": "한 조각에 32K 토큰까지 받고 라이선스가 Apache-2.0입니다. GPU 없는 PC에서는 EmbeddingGemma보다 색인이 몇 배 느립니다."
+      }
+    },
+    {
+      "name": "qwen3-embedding:4b",
+      "label": "Qwen3 Embedding 4B",
+      "maker": "Alibaba",
+      "country": "China",
+      "base": "Qwen3",
+      "license": "Apache-2.0",
+      "languages": "multilingual",
+      "size_mb": 2500,
+      "ram_gb": 4,
+      "dimension": 2560,
+      "context": 40960,
+      "min_ollama": null,
+      "tier": "large",
+      "query": "Instruct: {instruction}\nQuery:{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Higher quality than the small models when the PC has Apple Silicon or an NVIDIA GPU. Too slow for CPU-only PCs.",
+        "ko": "Apple Silicon이나 NVIDIA GPU가 있는 PC에서 작은 모델보다 품질이 높습니다. GPU 없는 PC에는 너무 느립니다."
+      }
+    },
+    {
+      "name": "qwen3-embedding:8b",
+      "label": "Qwen3 Embedding 8B",
+      "maker": "Alibaba",
+      "country": "China",
+      "base": "Qwen3",
+      "license": "Apache-2.0",
+      "languages": "multilingual",
+      "size_mb": 4700,
+      "ram_gb": 7,
+      "dimension": 4096,
+      "context": 40960,
+      "min_ollama": null,
+      "tier": "xlarge",
+      "query": "Instruct: {instruction}\nQuery:{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "The largest Qwen3 embedding model. Only for strong GPUs or Apple Silicon with 32GB+ memory.",
+        "ko": "Qwen3 임베딩 중 가장 큰 모델입니다. 강한 GPU나 메모리 32GB 이상의 Apple Silicon에서만 권합니다."
+      }
+    },
+    {
+      "name": "bge-m3:567m",
+      "label": "BGE-M3",
+      "maker": "BAAI",
+      "country": "China",
+      "base": "XLM-RoBERTa",
+      "license": "MIT",
+      "languages": "multilingual",
+      "size_mb": 1200,
+      "ram_gb": 2,
+      "dimension": 1024,
+      "context": 8192,
+      "min_ollama": null,
+      "tier": "standard",
+      "query": "{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Widely used multilingual model with an MIT license and 8K context. No input format needed.",
+        "ko": "널리 쓰이는 다국어 모델이고 라이선스가 MIT이며 8K 토큰까지 받습니다. 입력 형식이 필요 없습니다."
+      }
     },
     {
       "name": "snowflake-arctic-embed2:568m",
       "label": "Snowflake Arctic Embed 2",
       "maker": "Snowflake",
-      "country": "미국",
+      "country": "United States",
+      "base": "BAAI bge-m3-retromae",
       "license": "Apache-2.0",
+      "languages": "multilingual",
       "size_mb": 1200,
+      "ram_gb": 2,
       "dimension": 1024,
-      "note": "키트의 한국어 시험에서 기본 모델과 비슷한 검색 품질이었고 파일이 큽니다. 미국 Snowflake가 공개했지만 바탕 모델은 중국 BAAI의 bge-m3입니다.",
+      "context": 8192,
+      "min_ollama": null,
+      "tier": "standard",
       "query": "query: {question}",
-      "document": "{title}\n{text}"
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Multilingual with an Apache-2.0 license. Published by Snowflake (US); the base model comes from BAAI (China).",
+        "ko": "다국어 모델이고 라이선스가 Apache-2.0입니다. 미국 Snowflake가 공개했지만 바탕 모델은 중국 BAAI의 것입니다."
+      }
+    },
+    {
+      "name": "granite-embedding:278m",
+      "label": "Granite Embedding 278M",
+      "maker": "IBM",
+      "country": "United States",
+      "base": null,
+      "license": "Apache-2.0",
+      "languages": "multilingual",
+      "size_mb": 563,
+      "ram_gb": 1,
+      "dimension": 768,
+      "context": 512,
+      "min_ollama": null,
+      "tier": "light",
+      "query": "{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "12 languages including Korean, Apache-2.0. Reads only 512 tokens per chunk.",
+        "ko": "한국어를 포함한 12개 언어를 지원하고 라이선스가 Apache-2.0입니다. 한 조각에서 512 토큰까지만 읽습니다."
+      }
+    },
+    {
+      "name": "nomic-embed-text-v2-moe:latest",
+      "label": "Nomic Embed Text v2 MoE",
+      "maker": "Nomic AI",
+      "country": "United States",
+      "base": null,
+      "license": "Apache-2.0",
+      "languages": "multilingual",
+      "size_mb": 958,
+      "ram_gb": 1.5,
+      "dimension": 768,
+      "context": 512,
+      "min_ollama": null,
+      "tier": "standard",
+      "query": "search_query: {question}",
+      "document": "search_document: {title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Mixture-of-experts multilingual model, Apache-2.0. Reads only 512 tokens per chunk.",
+        "ko": "전문가 혼합(MoE) 구조의 다국어 모델이고 라이선스가 Apache-2.0입니다. 한 조각에서 512 토큰까지만 읽습니다."
+      }
+    },
+    {
+      "name": "paraphrase-multilingual:278m",
+      "label": "Paraphrase Multilingual MPNet",
+      "maker": "sentence-transformers",
+      "country": "Germany",
+      "base": "XLM-RoBERTa",
+      "license": "Apache-2.0",
+      "languages": "multilingual",
+      "size_mb": 563,
+      "ram_gb": 1,
+      "dimension": 768,
+      "context": 128,
+      "min_ollama": null,
+      "tier": "light",
+      "query": "{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "Older sentence model. Reads only 128 tokens per chunk, so long sections lose detail.",
+        "ko": "예전 문장 모델입니다. 한 조각에서 128 토큰까지만 읽어 긴 절은 내용이 잘립니다."
+      }
+    },
+    {
+      "name": "nomic-embed-text:v1.5",
+      "label": "Nomic Embed Text v1.5",
+      "maker": "Nomic AI",
+      "country": "United States",
+      "base": null,
+      "license": "Apache-2.0",
+      "languages": "en",
+      "size_mb": 274,
+      "ram_gb": 1,
+      "dimension": 768,
+      "context": 8192,
+      "min_ollama": "0.1.26",
+      "tier": "light",
+      "query": "search_query: {question}",
+      "document": "search_document: {title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "English only. Small and fast with long context.",
+        "ko": "영어 전용입니다. 작고 빠르며 긴 조각도 읽습니다."
+      }
+    },
+    {
+      "name": "mxbai-embed-large:335m",
+      "label": "mxbai-embed-large v1",
+      "maker": "Mixedbread",
+      "country": "Germany",
+      "base": null,
+      "license": "Apache-2.0",
+      "languages": "en",
+      "size_mb": 670,
+      "ram_gb": 1.5,
+      "dimension": 1024,
+      "context": 512,
+      "min_ollama": null,
+      "tier": "standard",
+      "query": "Represent this sentence for searching relevant passages: {question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "English only. Strong English retrieval quality; reads 512 tokens per chunk.",
+        "ko": "영어 전용입니다. 영어 검색 품질이 좋고 한 조각에서 512 토큰까지 읽습니다."
+      }
+    },
+    {
+      "name": "granite-embedding:30m",
+      "label": "Granite Embedding 30M (English)",
+      "maker": "IBM",
+      "country": "United States",
+      "base": null,
+      "license": "Apache-2.0",
+      "languages": "en",
+      "size_mb": 63,
+      "ram_gb": 0.5,
+      "dimension": 384,
+      "context": 512,
+      "min_ollama": null,
+      "tier": "light",
+      "query": "{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "English only and tiny (63MB). For old or very slow PCs.",
+        "ko": "영어 전용이고 매우 작습니다(63MB). 오래되거나 아주 느린 PC용입니다."
+      }
+    },
+    {
+      "name": "all-minilm:22m",
+      "label": "all-MiniLM-L6-v2",
+      "maker": "sentence-transformers",
+      "country": "Germany",
+      "base": "MiniLM",
+      "license": "Apache-2.0",
+      "languages": "en",
+      "size_mb": 46,
+      "ram_gb": 0.5,
+      "dimension": 384,
+      "context": 256,
+      "min_ollama": "0.1.26",
+      "tier": "light",
+      "query": "{question}",
+      "document": "{title}\n{text}",
+      "quality": {"ko": null, "en": null},
+      "note": {
+        "en": "English only, the smallest (46MB). Reads 256 tokens per chunk; quality is basic.",
+        "ko": "영어 전용이고 가장 작습니다(46MB). 한 조각에서 256 토큰까지 읽고 품질은 기본 수준입니다."
+      }
     }
   ]
 }

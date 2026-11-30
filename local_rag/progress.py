@@ -1,7 +1,7 @@
-"""오래 걸리는 일(설치, 반입 준비)의 진행 상황을 터미널과 브라우저 화면에 함께 보여 준다.
+"""Show the progress of long tasks (install, offline packing) in the terminal and in a browser page.
 
-AI 도구는 명령 출력을 끝난 뒤에 한꺼번에 보여 주기도 해서, 사용자가 지금 무엇을 하는지 알 수 있게
-진행 상황 화면(progress.html)을 따로 만들어 브라우저로 연다. 화면은 2초마다 스스로 새로 고친다.
+AI tools sometimes show command output only after the command ends, so a separate progress page
+(progress.html) is opened in the browser to show what is happening now. The page refreshes itself every 2 seconds.
 """
 import html
 import os
@@ -10,12 +10,16 @@ import time
 import webbrowser
 from pathlib import Path
 
+from i18n import language, tr
+
+# Internal step states: wait, now, done, fail. Labels are translated only when the page is rendered.
+
 
 class Progress:
     def __init__(self, title, steps, page=None, open_browser=False):
         self.title = title
         self.steps = list(steps)
-        self.states = ["대기"] * len(self.steps)
+        self.states = ["wait"] * len(self.steps)
         self.details = [""] * len(self.steps)
         self.current = -1
         self.fraction = 0.0
@@ -34,15 +38,15 @@ class Progress:
                 except Exception:
                     pass
 
-    # 단계 -----------------------------------------------------------------
+    # Steps ----------------------------------------------------------------
 
     def start(self, index, label=None):
-        if 0 <= self.current < len(self.steps) and self.states[self.current] == "진행 중":
-            self.states[self.current] = "완료"
+        if 0 <= self.current < len(self.steps) and self.states[self.current] == "now":
+            self.states[self.current] = "done"
         self.current = index
         if label:
             self.steps[index] = label
-        self.states[index] = "진행 중"
+        self.states[index] = "now"
         self.fraction = 0.0
         self.shown = -1
         print(f"[{index + 1}/{len(self.steps)}] {self.steps[index]}", flush=True)
@@ -55,7 +59,7 @@ class Progress:
         self.write()
 
     def update(self, done, total, text=""):
-        """단계 안의 진행률. 터미널이면 한 줄을 덮어쓰고, 아니면 10% 단위로 줄을 남긴다."""
+        """Progress within a step. Overwrites one line in a terminal, otherwise prints a line every 10%."""
         self.fraction = max(0.0, min(1.0, done / total)) if total else 0.0
         percent = int(self.fraction * 100)
         bar = "#" * (percent // 5) + "-" * (20 - percent // 5)
@@ -71,26 +75,26 @@ class Progress:
 
     def finish_step(self, text=""):
         if self.current >= 0:
-            self.states[self.current] = "완료"
+            self.states[self.current] = "done"
             if text:
                 self.details[self.current] = text
         self.fraction = 0.0
         self.write(force=True)
 
     def close(self, ok, message=""):
-        if 0 <= self.current < len(self.steps) and self.states[self.current] == "진행 중":
-            self.states[self.current] = "완료" if ok else "실패"
-        self.finished = "완료" if ok else "실패"
+        if 0 <= self.current < len(self.steps) and self.states[self.current] == "now":
+            self.states[self.current] = "done" if ok else "fail"
+        self.finished = "done" if ok else "fail"
         self.message = message
         self.write(force=True)
 
-    # 화면 -----------------------------------------------------------------
+    # Page -----------------------------------------------------------------
 
     def overall(self):
-        done = sum(1 for state in self.states if state == "완료")
-        if self.finished == "완료":
+        done = sum(1 for state in self.states if state == "done")
+        if self.finished == "done":
             return 100
-        return int((done + (self.fraction if self.current >= 0 and self.states[self.current] == "진행 중" else 0))
+        return int((done + (self.fraction if self.current >= 0 and self.states[self.current] == "now" else 0))
                    * 100 / max(len(self.steps), 1))
 
     def write(self, force=False):
@@ -99,18 +103,20 @@ class Progress:
         self.written = time.time()
         elapsed = int(time.time() - self.started)
         refresh = "" if self.finished else '<meta http-equiv="refresh" content="2">'
+        labels = {"wait": tr("Waiting"), "now": tr("Running"), "done": tr("Done"), "fail": tr("Failed")}
         rows = []
         for number, (label, state, detail) in enumerate(zip(self.steps, self.states, self.details), 1):
-            rows.append(f'<li class="{ {"완료": "done", "진행 중": "now", "실패": "fail"}.get(state, "wait") }">'
-                        f'<span class="state">{html.escape(state)}</span>'
+            rows.append(f'<li class="{state if state in labels else "wait"}">'
+                        f'<span class="state">{html.escape(labels.get(state, state))}</span>'
                         f'<span class="label">{number}. {html.escape(label)}</span>'
                         f'<span class="detail">{html.escape(detail)}</span></li>')
         if self.finished:
-            status = f"{self.finished}: {html.escape(self.message)}" if self.message else self.finished
+            finished = labels.get(self.finished, self.finished)
+            status = f"{finished}: {html.escape(self.message)}" if self.message else finished
         else:
-            status = "진행 중입니다. 이 화면은 저절로 새로 고쳐집니다. 창을 닫아도 작업은 계속됩니다."
+            status = tr("In progress. This page refreshes by itself. Closing the window does not stop the work.")
         body = f"""<!doctype html>
-<html lang="ko"><head><meta charset="utf-8">{refresh}
+<html lang="{language()}"><head><meta charset="utf-8">{refresh}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(self.title)}</title>
 <style>
@@ -137,7 +143,7 @@ class Progress:
 </style></head>
 <body><main>
 <h1>{html.escape(self.title)}</h1>
-<div class="meta">시작한 지 {elapsed // 60}분 {elapsed % 60}초</div>
+<div class="meta">{html.escape(tr("Started {minutes}m {seconds}s ago", minutes=elapsed // 60, seconds=elapsed % 60))}</div>
 <div class="percent">{self.overall()}%</div>
 <div class="bar"><div></div></div>
 <ul>{''.join(rows)}</ul>
@@ -153,7 +159,7 @@ class Progress:
 
 
 class Quiet:
-    """진행 상황 화면 없이 쓸 때(점검, 시험)의 같은 모양 객체."""
+    """Same interface without a progress page (for checks and tests)."""
 
     def start(self, index, label=None):
         pass

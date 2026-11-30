@@ -1,0 +1,8 @@
+{
+  "Waiting": "대기",
+  "Running": "진행 중",
+  "Done": "완료",
+  "Failed": "실패",
+  "In progress. This page refreshes by itself. Closing the window does not stop the work.": "진행 중입니다. 이 화면은 저절로 새로 고쳐집니다. 창을 닫아도 작업은 계속됩니다.",
+  "Started {minutes}m {seconds}s ago": "시작한 지 {minutes}분 {seconds}초"
+}

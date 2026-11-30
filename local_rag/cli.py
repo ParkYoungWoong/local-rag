@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""로컬 RAG 명령 도구 rag.
+"""local-rag command line tool.
 
-문서 폴더를 컬렉션으로 색인하고, 질문과 의미가 가까운 조각을 찾는다.
-Python 표준 라이브러리와 sqlite-vec만 사용하며, 임베딩은 이 PC의 Ollama가 만든다.
-사용법은 USAGE.md를 본다.
+Indexes document folders as collections and finds the chunks closest in meaning to a question.
+Uses only the Python standard library and sqlite-vec, and the embeddings come from Ollama on this PC.
+See USAGE.md for usage.
 """
 import argparse
 import contextlib
@@ -29,13 +29,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
 MODELS_FILE = ROOT / "models.json"
-# 시험할 때만 RAG_INDEX_DIR로 색인 위치를 바꾼다.
+# Only tests move the index location, with RAG_INDEX_DIR.
 INDEX_DIR = Path(os.environ["RAG_INDEX_DIR"]).expanduser().resolve() if os.environ.get("RAG_INDEX_DIR") else ROOT / "indexes"
-JOB_DIR = INDEX_DIR / ".jobs"  # 색인 작업의 잠금과 진행 기록(setup/joblock.py)
+JOB_DIR = INDEX_DIR / ".jobs"  # locks and progress logs of index jobs (joblock.py)
 IS_WINDOWS = os.name == "nt"
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "out", "coverage"}
-# 운영체제가 만드는 숨은 폴더와 파일. 건너뛴 목록에도 세지 않는다.
+# Hidden folders and files the operating system creates. They are not counted as skipped either.
 JUNK_DIRS = {".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", "$RECYCLE.BIN", "System Volume Information"}
 JUNK_FILES = {".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db", "icon\r"}
 SECRET_SUFFIXES = (".pem", ".key", ".pfx", ".p12")
@@ -43,15 +43,13 @@ DEFAULT_EXTENSIONS = {".md", ".markdown", ".txt"}
 MAX_FILE_SIZE = 1024 * 1024
 MAX_CHUNK_SIZE = 1000
 EMBED_BATCH_SIZE = 16
-# 자체 시험만 RAG_AUTO_REFRESH_LIMIT로 한도를 바꾼다(느린 PC에서도 같은 결과가 나오도록).
+# Only the self-test changes the limit, with RAG_AUTO_REFRESH_LIMIT (so slow PCs get the same results).
 AUTO_REFRESH_LIMIT_SECONDS = int(os.environ.get("RAG_AUTO_REFRESH_LIMIT") or 20)
-TEST_DELAY_SECONDS = float(os.environ.get("RAG_TEST_DELAY") or 0)  # 자체 시험에서 색인을 일부러 느리게 할 때만
+TEST_DELAY_SECONDS = float(os.environ.get("RAG_TEST_DELAY") or 0)  # only when the self-test slows indexing down on purpose
 NAME_PATTERN = re.compile(r"^[a-z0-9가-힣-]+$")
 HEADING_PATTERN = re.compile(r"^(#{1,3})\s+(.+?)\s*#*\s*$")
 CONFIG_KEYS = ("embed_model", "ollama_url", "num_ctx", "keep_alive", "query_instruction", "embed_chunks_per_sec")
-INSTALL_HINT = ("로컬 RAG 키트 폴더(local-rag 또는 github-copilot-local-rag-main)를 AI 도구(VS Code의 Copilot, Claude Code 등)에서 "
-                "열고 '설치해 줘'라고 요청하세요.")
-# 컬렉션 이름의 프로젝트를 찾을 때 보는 표시(가장 가까운 상위 폴더의 것)
+# Markers that identify the project for a collection name (taken from the nearest parent folder)
 PROJECT_MARKERS = (".git", ".github", ".vscode", ".agents", ".claude", ".idea", "AGENTS.md", "CLAUDE.md",
                    "package.json", "pyproject.toml")
 NAME_BASE_LIMIT = 40
@@ -59,6 +57,11 @@ NAME_BASE_LIMIT = 40
 
 sys.path.insert(0, str(HERE))
 import joblock  # noqa: E402
+from i18n import tr  # noqa: E402
+
+
+def install_hint():
+    return tr("local-rag is not installed on this PC. Ask your AI tool to install local-rag (or run `local-rag install`).")
 
 
 class RagError(Exception):
@@ -66,16 +69,16 @@ class RagError(Exception):
 
 
 # ---------------------------------------------------------------------------
-# 경로와 이름
+# Paths and names
 # ---------------------------------------------------------------------------
 
 def nfc(text):
-    """한글 파일 이름을 한 가지 표기(NFC)로 맞춘다. macOS와 외장 드라이브는 NFD로 돌려주기도 한다."""
+    """Normalize Korean file names to one form (NFC). macOS and external drives sometimes return NFD."""
     return unicodedata.normalize("NFC", text)
 
 
 def path_key(path, windows=IS_WINDOWS):
-    """두 폴더 경로가 같은지 비교할 때 쓰는 값. 한글 표기와 Windows의 대소문자 차이를 없앤다."""
+    """Value used to compare two folder paths. Removes differences in Korean normalization and Windows letter case."""
     text = nfc(str(path))
     if windows:
         text = text.replace("/", "\\").rstrip("\\").lower()
@@ -85,7 +88,7 @@ def path_key(path, windows=IS_WINDOWS):
 
 
 def windows_long_path(text, force=False):
-    """Windows에서 260자가 넘는 경로도 열 수 있게 \\\\?\\ 접두사를 붙인다. force면 길이와 상관없이 붙인다."""
+    """Add the \\\\?\\ prefix so Windows can open paths longer than 260 characters. With force, add it regardless of length."""
     if text.startswith("\\\\?\\") or (len(text) < 240 and not force):
         return text
     if text.startswith("\\\\"):
@@ -99,8 +102,8 @@ def os_path(path, force=False):
 
 
 def find_on_disk(root, actual):
-    """디스크에 있는 실제 상대 경로를 찾는다. NTFS처럼 이름을 바꾸지 않는 곳에서는
-    NFC로 적은 이름과 디스크의 NFD 이름이 다를 수 있어 폴더를 훑어 맞춘다. 없으면 None."""
+    """Find the actual relative path on disk. On file systems that keep names as written (like NTFS),
+    a name written in NFC can differ from the NFD name on disk, so walk the folders to match it. None if not found."""
     root = Path(root)
     if os.path.exists(os_path(root / actual)):
         return actual
@@ -133,7 +136,7 @@ def sanitize_name(text):
 
 def validate_name(name):
     if not name or not NAME_PATTERN.fullmatch(name):
-        raise RagError("컬렉션 이름은 영문 소문자, 숫자, 한글, 하이픈만 사용할 수 있습니다.")
+        raise RagError(tr("A collection name can only contain lowercase English letters, digits, Korean letters and hyphens."))
     return name
 
 
@@ -143,20 +146,20 @@ def matches_any(path, patterns):
 
 
 # ---------------------------------------------------------------------------
-# 설정과 DB
+# Config and DB
 # ---------------------------------------------------------------------------
 
 def load_config():
     if not CONFIG_FILE.is_file():
-        raise RagError(f"config.json이 없습니다. 이 PC에는 설치가 끝나지 않았습니다. {INSTALL_HINT}")
+        raise RagError(tr("config.json is missing. {hint}", hint=install_hint()))
     try:
         with CONFIG_FILE.open(encoding="utf-8") as file:
             config = json.load(file)
     except (OSError, json.JSONDecodeError) as error:
-        raise RagError(f"config.json을 읽을 수 없습니다: {error}") from error
+        raise RagError(tr("Cannot read config.json: {error}", error=error)) from error
     for key in CONFIG_KEYS:
         if key not in config:
-            raise RagError(f"config.json에 {key} 설정이 없습니다. {INSTALL_HINT}")
+            raise RagError(tr("config.json has no {key} setting. {hint}", key=key, hint=install_hint()))
     return config
 
 
@@ -166,16 +169,17 @@ def open_db(path):
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA busy_timeout=30000")
         if not hasattr(connection, "enable_load_extension"):
-            raise RagError("이 Python은 SQLite 확장 불러오기를 지원하지 않습니다. " + INSTALL_HINT)
+            raise RagError(tr("This Python cannot load SQLite extensions. {hint}", hint=install_hint()))
         try:
             import sqlite_vec
         except ImportError as error:
-            raise RagError("sqlite-vec가 설치되어 있지 않습니다. " + INSTALL_HINT) from error
+            raise RagError(tr("sqlite-vec is not installed. {hint}", hint=install_hint())) from error
         connection.enable_load_extension(True)
         try:
             sqlite_vec.load(connection)
         except sqlite3.OperationalError as error:
-            raise RagError(f"sqlite-vec 확장 파일을 불러오지 못했습니다(보안 정책으로 막혔을 수 있습니다): {error}") from error
+            raise RagError(tr("Could not load the sqlite-vec extension file (a security policy may have blocked it): {error}",
+                              error=error)) from error
         finally:
             connection.enable_load_extension(False)
     except BaseException:
@@ -188,7 +192,7 @@ def db_metadata(connection):
     try:
         return dict(connection.execute("SELECT key, value FROM metadata").fetchall())
     except sqlite3.OperationalError as error:
-        raise RagError(f"컬렉션 데이터베이스를 읽을 수 없습니다: {error}") from error
+        raise RagError(tr("Cannot read the collection database: {error}", error=error)) from error
 
 
 def update_metadata(connection, key, value):
@@ -217,13 +221,16 @@ def get_collection(name):
     path = INDEX_DIR / f"{name}.db"
     if not path.is_file():
         if joblock.is_running(JOB_DIR, name):
-            raise RagError(f"컬렉션 '{name}'을 지금 만들기 시작했습니다. 몇 초 뒤 같은 명령을 다시 실행하세요.")
-        raise RagError(f"컬렉션 '{name}'이 없습니다. `rag list`로 이름을 확인하거나 `rag index <폴더>`로 먼저 만드세요.")
+            raise RagError(tr("Collection '{name}' has just started being created. Run the same command again in a few seconds.",
+                              name=name))
+        raise RagError(tr("Collection '{name}' does not exist. Check the name with `local-rag list` "
+                          "or create it first with `local-rag index <folder>`.", name=name))
     connection = open_db(path)
     metadata = db_metadata(connection)
     if "dimension" not in metadata:
         connection.close()
-        raise RagError(f"컬렉션 '{name}'은 만들다 멈춘 상태입니다. `rag remove {name} --yes`로 지운 뒤 다시 만드세요.")
+        raise RagError(tr("Collection '{name}' stopped partway through creation. "
+                          "Remove it with `local-rag remove {name} --yes` and create it again.", name=name))
     return path, connection, metadata
 
 
@@ -253,7 +260,8 @@ def find_collection_for_source(source):
 
 
 def project_root(source):
-    """문서 폴더를 가진 프로젝트 폴더(가장 가까운 상위 폴더 중 .git, AGENTS.md 같은 표시가 있는 곳). 없으면 None."""
+    """The project folder that holds the document folder (the nearest parent with a marker such as .git or AGENTS.md).
+    None if there is none."""
     source = Path(source)
     stop = Path.home()
     current = source
@@ -281,8 +289,8 @@ def name_base(source):
 
 
 def suggest_name(source):
-    """'프로젝트-폴더-해시' 이름을 정한다. 해시는 폴더 경로로 만들어서, 이름이 같은 다른 프로젝트와 겹치지 않는다.
-    같은 폴더에는 언제나 같은 이름이 나온다."""
+    """Choose a 'project-folder-hash' name. The hash comes from the folder path, so it never clashes with
+    another project of the same name. The same folder always gets the same name."""
     source = Path(source)
     taken = {name: metadata.get("source", "") for name, metadata, _, _ in list_collections()}
     digest = hashlib.sha1(path_key(source).encode("utf-8")).hexdigest()
@@ -297,9 +305,9 @@ def suggest_name(source):
 def create_database(path, name, description, source, config, auto_refresh=True):
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        raise RagError(f"컬렉션 DB가 이미 있습니다: {path}")
+        raise RagError(tr("The collection DB already exists: {path}", path=path))
     _, dimension = ollama_embed(config, ["초기 벡터 차원 확인"])
-    # 다른 이름으로 다 만든 뒤 바꿔 넣는다. 만드는 중에 검색하거나 목록을 봐도 반쯤 만든 DB가 보이지 않게 한다.
+    # Build under another name and swap it in, so a search or list during the build never sees a half-built DB.
     temporary = path.with_name(f".{path.stem}-new.db")
     remove_db_files(temporary)
     connection = open_db(temporary)
@@ -334,7 +342,7 @@ def create_database(path, name, description, source, config, auto_refresh=True):
             except PermissionError:
                 if attempt == 19:
                     raise
-                time.sleep(0.25)  # Windows 보안 프로그램이 새 파일을 잠깐 잡고 있을 때
+                time.sleep(0.25)  # when Windows security software briefly holds the new file
     except BaseException:
         connection.close()
         remove_db_files(temporary)
@@ -353,7 +361,7 @@ def stored_files(connection):
 
 
 def normalize_stored_paths(connection):
-    """예전에 NFD로 저장된 경로를 NFC로 바꾼다. 같은 파일이 두 번 들어가 있으면 하나만 남긴다."""
+    """Convert paths stored as NFD by older versions to NFC. If the same file is stored twice, keep only one."""
     rows = connection.execute("SELECT path FROM files").fetchall()
     odd = [row[0] for row in rows if row[0] != nfc(row[0])]
     if not odd:
@@ -377,7 +385,7 @@ def normalize_stored_paths(connection):
 
 
 def normalize_model(model):
-    """Ollama는 태그 없는 이름을 '<이름>:latest'로 저장한다."""
+    """Ollama stores a name without a tag as '<name>:latest'."""
     model = (model or "").strip()
     return model if not model or ":" in model.rsplit("/", 1)[-1] else model + ":latest"
 
@@ -391,7 +399,7 @@ def model_catalog():
 
 
 def model_profile(model):
-    """모델마다 질문과 문서를 임베딩하는 형식이 다르다. 목록에 없는 모델은 형식 없이 쓴다."""
+    """Each model embeds questions and documents in its own format. Models not in the list use no format."""
     for item in model_catalog().get("models", []):
         if item.get("name") == model:
             return item
@@ -403,7 +411,7 @@ def fill(template, values):
 
 
 def bind_model(config, model=None):
-    """config를 특정 모델용으로 바꾼 복사본. 속도는 모델별로 잰 값이 있으면 그 값을 쓴다."""
+    """A copy of config bound to a specific model. Uses the speed measured for that model when there is one."""
     model = model or config["embed_model"]
     speeds = config.get("model_speeds") or {}
     speed = speeds.get(model) or (config["embed_chunks_per_sec"] if model == config["embed_model"] else
@@ -412,7 +420,7 @@ def bind_model(config, model=None):
 
 
 # ---------------------------------------------------------------------------
-# 파일 찾기와 읽기
+# Finding and reading files
 # ---------------------------------------------------------------------------
 
 def run_git(root, *args, timeout=30):
@@ -429,12 +437,12 @@ def path_is_git_repo(root):
 
 
 def candidate_paths(root):
-    """원본 폴더 안의 파일 목록(원본 기준 상대 경로, 디스크에 있는 이름 그대로)."""
+    """Files in the source folder (paths relative to the source, names exactly as on disk)."""
     if path_is_git_repo(root):
         try:
             result = run_git(root, "-c", "core.quotePath=false", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
         except (OSError, subprocess.SubprocessError) as error:
-            raise RagError(f"git 파일 목록을 가져오지 못했습니다: {error}") from error
+            raise RagError(tr("Could not get the git file list: {error}", error=error)) from error
         if result.returncode == 0:
             return [item.decode("utf-8", errors="replace") for item in result.stdout.split(b"\0") if item]
     walk_root = os_path(root, force=True)
@@ -446,7 +454,7 @@ def candidate_paths(root):
                 relative = os.path.relpath(os.path.join(directory, name), walk_root)
                 found.append(relative.replace(os.sep, "/"))
     except OSError as error:
-        raise RagError(f"폴더를 읽을 수 없습니다: {error}") from error
+        raise RagError(tr("Cannot read the folder: {error}", error=error)) from error
     return found
 
 
@@ -454,16 +462,16 @@ def excluded_reason(relative, excludes):
     parts = relative.split("/")
     lowered = parts[-1].lower()
     if any(part in SKIP_DIRS for part in parts[:-1]):
-        return "제외 폴더"
+        return tr("excluded folder")
     if lowered == ".env" or lowered.startswith(".env.") or lowered.endswith(SECRET_SUFFIXES):
-        return "비밀 정보 파일"
+        return tr("secret file")
     if excludes and matches_any(relative, excludes):
-        return "사용자 제외 패턴"
+        return tr("user exclude pattern")
     return None
 
 
 def discover_files(root, extensions, excludes, patterns=None):
-    """색인 대상 파일을 찾는다. 내용은 읽지 않고 크기와 수정 시각만 본다."""
+    """Find the files to index. Looks only at size and modification time, not content."""
     records, skipped, protected = {}, {}, set()
 
     def skip(extension, reason):
@@ -477,58 +485,58 @@ def discover_files(root, extensions, excludes, patterns=None):
         key = nfc(actual)
         if patterns and not matches_any(key, patterns):
             continue
-        extension = Path(key).suffix.lower() or "(확장자 없음)"
+        extension = Path(key).suffix.lower() or tr("(no extension)")
         reason = excluded_reason(key, excludes)
         if reason:
             skip(extension, reason)
             continue
         if extension not in extensions:
-            skip(extension, "선택한 확장자에서 제외")
+            skip(extension, tr("not a selected extension"))
             continue
         try:
             stat = os.stat(os_path(Path(root) / actual))
         except FileNotFoundError:
             continue
         except PermissionError:
-            skip(extension, "권한 없음")
+            skip(extension, tr("no permission"))
             protected.add(key)
             continue
         except OSError:
-            skip(extension, "열 수 없음(경로 길이 등)")
+            skip(extension, tr("cannot open (path length, etc.)"))
             protected.add(key)
             continue
         if stat.st_size > MAX_FILE_SIZE:
-            skip(extension, "1MB 초과")
+            skip(extension, tr("over 1MB"))
             continue
         if key in records:
-            skip(extension, "한글 표기만 다른 같은 이름")
+            skip(extension, tr("same name in a different Unicode form"))
             continue
         records[key] = {"path": key, "actual": actual, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
     return records, skipped, protected
 
 
 def load_text(root, record):
-    """파일을 읽어 본문과 해시를 채운다. 읽을 수 없으면 (이유, 보호 여부)를 돌려준다."""
+    """Read a file and fill in its text and hash. If it cannot be read, return (reason, protected)."""
     try:
         with open(os_path(Path(root) / record["actual"]), "rb") as file:
             data = file.read(MAX_FILE_SIZE + 1)
     except PermissionError:
-        return "권한 없음", True
+        return tr("no permission"), True
     except FileNotFoundError:
-        return "사라짐", False
+        return tr("disappeared"), False
     except OSError:
-        return "열 수 없음(경로 길이 등)", True
+        return tr("cannot open (path length, etc.)"), True
     if len(data) > MAX_FILE_SIZE:
-        return "1MB 초과", False
+        return tr("over 1MB"), False
     if b"\0" in data[:8192]:
-        return "바이너리 파일", False
+        return tr("binary file"), False
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         try:
             text = data.decode("cp949")
         except UnicodeDecodeError:
-            return "UTF-8/CP949로 읽을 수 없음", False
+            return tr("not readable as UTF-8/CP949"), False
     record["text"] = text
     record["size"] = len(data)
     record["sha256"] = hashlib.sha256(data).hexdigest()
@@ -536,11 +544,11 @@ def load_text(root, record):
 
 
 # ---------------------------------------------------------------------------
-# 조각 나누기
+# Splitting into chunks
 # ---------------------------------------------------------------------------
 
 def split_long(text):
-    """1,000자 이하 조각으로 나눈다. 짧은 문단은 한도 안에서 합친다."""
+    """Split into chunks of at most 1,000 characters. Short paragraphs are merged within the limit."""
     text = text.strip()
     if not text:
         return []
@@ -577,7 +585,7 @@ def split_long(text):
 
 
 def document_chunks(text, relative):
-    """마크다운은 제목(#, ##, ###) 단위로, 그 밖의 텍스트는 문단 단위로 나눈다. 코드 블록 안의 #은 제목이 아니다."""
+    """Split Markdown by headings (#, ##, ###) and other text by paragraphs. A # inside a code block is not a heading."""
     markdown = Path(relative).suffix.lower() in {".md", ".markdown"}
     sections, titles, lines = [], [], []
     fence = None
@@ -622,7 +630,8 @@ OLLAMA_STARTED = []
 
 
 def start_ollama(config):
-    """Ollama가 꺼져 있으면 켠다(앱, 응답이 없으면 서버). 한 번만 시도하고, 안내는 표준 오류로 쓴다(--json 출력 보호)."""
+    """Start Ollama if it is off (the app, or the server if the app does not respond). Tries only once and writes
+    notices to stderr (to protect --json output)."""
     if OLLAMA_STARTED:
         return False
     OLLAMA_STARTED.append(True)
@@ -632,8 +641,8 @@ def start_ollama(config):
     import kit
     app = kit.find_ollama_app()
     if app is None:
-        raise RagError("이 PC에 Ollama가 없습니다. 로컬 RAG 키트 폴더를 AI 도구에서 열고 '설치해 줘'라고 요청하세요.")
-    print("Ollama가 꺼져 있어 켭니다(1분쯤 걸릴 수 있음).", file=sys.stderr, flush=True)
+        raise RagError(tr("Ollama is not installed on this PC. Ask your AI tool to install local-rag (or run `local-rag install`)."))
+    print(tr("Ollama is off, so starting it (this can take about a minute)."), file=sys.stderr, flush=True)
     with contextlib.redirect_stdout(sys.stderr):
         return bool(kit.bring_up_ollama(app, 40))
 
@@ -655,23 +664,25 @@ def ollama_embed(config, texts, retry=True):
             payload = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            raise RagError(f"임베딩 모델 {config['embed_model']}이 이 PC의 Ollama에 없습니다. "
-                           f"`rag models --add {config['embed_model']}`로 받은 뒤 같은 명령을 다시 실행하세요.") from error
-        raise RagError(f"Ollama가 오류를 돌려줬습니다({error.code}). 잠시 뒤 다시 시도하세요.") from error
+            raise RagError(tr("The embedding model {model} is not in Ollama on this PC. "
+                              "Download it with `local-rag models --add {model}` and run the same command again.",
+                              model=config["embed_model"])) from error
+        raise RagError(tr("Ollama returned an error ({code}). Try again in a moment.", code=error.code)) from error
     except (urllib.error.URLError, ConnectionError) as error:
         if retry and start_ollama(config):
             return ollama_embed(config, texts, retry=False)
-        raise RagError("Ollama가 꺼져 있고 켜지도 못했습니다. `rag check`를 실행해 Ollama 항목의 다음에 할 일을 확인하세요.") from error
+        raise RagError(tr("Ollama is off and could not be started. "
+                          "Run `local-rag check` and see the next step in the Ollama item.")) from error
     except (TimeoutError, json.JSONDecodeError) as error:
-        raise RagError(f"Ollama 응답을 처리하지 못했습니다: {error}") from error
+        raise RagError(tr("Could not process the Ollama response: {error}", error=error)) from error
     vectors = payload.get("embeddings")
     if not isinstance(vectors, list) or len(vectors) != len(texts) or not vectors:
-        raise RagError("Ollama가 예상한 수의 임베딩 벡터를 돌려주지 않았습니다.")
+        raise RagError(tr("Ollama did not return the expected number of embedding vectors."))
     dimension = len(vectors[0])
     for vector in vectors:
         if len(vector) != dimension or not dimension or any(
                 not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector):
-            raise RagError("임베딩 벡터의 차원이 다르거나 NaN, 무한대 값이 들어 있습니다.")
+            raise RagError(tr("The embedding vectors differ in dimension or contain NaN or infinite values."))
     return vectors, dimension
 
 
@@ -683,16 +694,16 @@ def query_vector(config, question):
 
 
 # ---------------------------------------------------------------------------
-# 갱신 계획과 적용
+# Update plan and apply
 # ---------------------------------------------------------------------------
 
 class Plan:
     def __init__(self):
-        self.changes = []      # 다시 임베딩할 파일
-        self.restamps = []     # 내용은 같고 크기나 수정 시각만 바뀐 파일
-        self.deletions = []    # 색인에서 지울 파일
+        self.changes = []      # files to re-embed
+        self.restamps = []     # files with the same content but a new size or modification time
+        self.deletions = []    # files to remove from the index
         self.skipped = {}
-        self.held = 0          # 절반 넘게 사라져 삭제를 보류한 수
+        self.held = 0          # number of removals held back because more than half disappeared
 
     def chunk_count(self):
         return sum(len(document_chunks(record["text"], record["path"])) for record in self.changes)
@@ -715,7 +726,7 @@ def explicit_keys(root, files):
         except ValueError:
             relative_text = os.path.relpath(nfc(str(absolute)), nfc(str(root_resolved)))
             if relative_text.startswith(".."):
-                raise RagError(f"파일이 컬렉션 원본 폴더 밖에 있습니다: {item}")
+                raise RagError(tr("The file is outside the collection's source folder: {path}", path=item))
             relative = relative_text.replace(os.sep, "/")
         keys.append((nfc(relative), relative))
     return keys
@@ -736,11 +747,11 @@ def plan_update(connection, root, extensions, excludes, only=None, files=None, r
                 continue
             reason = excluded_reason(key, excludes)
             if reason:
-                raise RagError(f"요청한 파일은 색인할 수 없습니다({reason}): {key}")
+                raise RagError(tr("The requested file cannot be indexed ({reason}): {path}", reason=reason, path=key))
             record["size"], record["mtime_ns"] = stat.st_size, stat.st_mtime_ns
             reason, _ = load_text(root, record)
             if reason:
-                raise RagError(f"요청한 파일을 읽을 수 없습니다({reason}): {key}")
+                raise RagError(tr("Cannot read the requested file ({reason}): {path}", reason=reason, path=key))
             plan.changes.append(record)
         return plan
     records, plan.skipped, protected = discover_files(root, extensions, excludes, only)
@@ -788,7 +799,7 @@ def embed_record(config, record, on_batch=None):
         result, current = ollama_embed(config, [embedding_text(record["path"], title, body, config["embed_model"])
                                                 for title, body in batch])
         if dimension is not None and dimension != current:
-            raise RagError("임베딩 차원이 요청마다 달라졌습니다.")
+            raise RagError(tr("The embedding dimension changed between requests."))
         dimension = current
         vectors.extend(result)
         if on_batch:
@@ -797,7 +808,8 @@ def embed_record(config, record, on_batch=None):
 
 
 class Progress:
-    """색인 진행 상황. 화면(터미널)에서는 한 줄을 고쳐 쓰고, AI 도구처럼 파이프로 읽으면 10%마다 또는 15초마다 한 줄씩 쓴다."""
+    """Index progress. On a terminal it rewrites one line. When read through a pipe (like an AI tool), it writes
+    a line every 10% or every 15 seconds."""
 
     def __init__(self, files, chunks, enabled=True):
         self.files, self.chunks, self.enabled = files, max(chunks, 1), enabled
@@ -815,10 +827,13 @@ class Progress:
         elapsed = time.time() - self.started
         left = ""
         if 0 < self.done_chunks < self.chunks and elapsed >= 5:
-            left = f", 남은 시간 약 {joblock.duration(elapsed / self.done_chunks * (self.chunks - self.done_chunks))}"
+            left = tr(", about {time} left",
+                      time=joblock.duration(elapsed / self.done_chunks * (self.chunks - self.done_chunks)))
         bar = "#" * (percent // 5) + "-" * (20 - percent // 5)
-        line = (f"[{bar}] {percent:3d}% 조각 {min(self.done_chunks, self.chunks)}/{self.chunks}, "
-                f"파일 {self.done_files}/{self.files}, 경과 {joblock.duration(elapsed)}{left}")
+        line = f"[{bar}] {percent:3d}% " + tr("chunks {done_chunks}/{chunks}, files {done_files}/{files}, elapsed {elapsed}{left}",
+                                               done_chunks=min(self.done_chunks, self.chunks), chunks=self.chunks,
+                                               done_files=self.done_files, files=self.files,
+                                               elapsed=joblock.duration(elapsed), left=left)
         if self.interactive:
             print("\r" + line + "   ", end="", file=sys.stderr, flush=True)
         elif percent // 10 != self.bucket or time.time() - self.printed_at >= 15 or self.done_files == self.files:
@@ -832,14 +847,15 @@ class Progress:
 
 
 def apply_plan(connection, config, plan, show_progress=True):
-    """계획대로 저장한다. 파일 하나가 끝날 때마다 저장하므로 멈춰도 같은 명령으로 이어서 할 수 있다."""
+    """Save according to the plan. Saves after each file, so if it stops, the same command continues where it left off."""
     dimension = int(db_metadata(connection)["dimension"])
     done = 0
     progress = Progress(len(plan.changes), plan.chunk_count() if plan.changes else 0, show_progress and bool(plan.changes))
     for record in plan.changes:
         modified, chunks, vectors, current = embed_record(config, record, progress.add)
         if chunks and current != dimension:
-            raise RagError("임베딩 벡터 차원이 컬렉션과 다릅니다. 모델을 확인하고 --rebuild로 다시 만드세요.")
+            raise RagError(tr("The embedding vector dimension differs from the collection. "
+                              "Check the model and rebuild with --rebuild."))
         connection.execute("BEGIN")
         try:
             delete_file_rows(connection, record["path"])
@@ -881,37 +897,40 @@ def expected_seconds(config, chunks):
 
 def print_skipped(skipped, stream=sys.stdout):
     for (extension, reason), count in sorted(skipped.items()):
-        print(f"건너뜀 {extension} / {reason}: {count}개", file=stream)
+        print(tr("Skipped {extension} / {reason}: {count}", extension=extension, reason=reason, count=count), file=stream)
 
 
 def run_update(connection, config, name, root, extensions, excludes, only=None, files=None, rebuild=False,
                prune=False, dry_run=False):
     if not Path(root).is_dir():
-        print(f"경고: 원본 폴더를 찾을 수 없어 아무것도 지우지 않았습니다: {root}\n"
-              f"폴더를 옮겼다면 `rag move {name} <새 경로>`로 알려 주세요.", file=sys.stderr)
+        print(tr("Warning: the source folder was not found, so nothing was removed: {root}\n"
+                 "If you moved the folder, run `local-rag move {name} <new path>`.", root=root, name=name), file=sys.stderr)
         return 0
     normalize_stored_paths(connection)
     plan = plan_update(connection, root, extensions, excludes, only, files, rebuild, prune)
     chunks = plan.chunk_count()
     if plan.held:
-        print(f"경고: 색인 파일 중 {plan.held}개(절반 넘게)가 원본에서 사라져 삭제를 보류했습니다. "
-              f"폴더를 옮겼다면 `rag move {name} <새 경로>`, 정말 지운 것이면 --prune을 붙이세요.", file=sys.stderr)
+        print(tr("Warning: {count} indexed files (more than half) are gone from the source folder, so removing them is on hold. "
+                 "If you moved the folder, run `local-rag move {name} <new path>`. If you really deleted them, add --prune.",
+                 count=plan.held, name=name), file=sys.stderr)
     if dry_run:
-        print(f"다시 임베딩할 파일: {len(plan.changes)}개, 조각: {chunks}개")
-        print(f"지울 파일: {len(plan.deletions)}개, 예상 시간: {expected_seconds(config, chunks):.1f}초")
+        print(tr("Files to re-embed: {count}, chunks: {chunks}", count=len(plan.changes), chunks=chunks))
+        print(tr("Files to remove: {count}, estimated time: {seconds:.1f}s", count=len(plan.deletions),
+                 seconds=expected_seconds(config, chunks)))
         print_skipped(plan.skipped)
         return 0
     done = apply_plan(connection, config, plan)
-    print(f"다시 임베딩한 파일: {done}개, 지운 파일: {len(plan.deletions)}개")
+    print(tr("Re-embedded files: {count}, removed files: {removed}", count=done, removed=len(plan.deletions)))
     print_skipped(plan.skipped)
     files = connection.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     chunks_total = connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
-    print(f"컬렉션 '{name}': 파일 {files}개, 조각 {chunks_total}개(모델 {config['embed_model']})")
+    print(tr("Collection '{name}': {files} files, {chunks} chunks (model {model})", name=name, files=files, chunks=chunks_total,
+             model=config["embed_model"]))
     return done
 
 
 # ---------------------------------------------------------------------------
-# 명령
+# Commands
 # ---------------------------------------------------------------------------
 
 def parse_extensions(value):
@@ -930,7 +949,7 @@ def split_values(values):
 def resolve_folder(text):
     path = Path(text).expanduser().resolve()
     if not path.is_dir():
-        raise RagError(f"폴더가 없거나 폴더가 아닙니다: {path}")
+        raise RagError(tr("The folder does not exist or is not a folder: {path}", path=path))
     return path
 
 
@@ -951,23 +970,25 @@ def command_scan(args, config):
         chunk_count += len(document_chunks(record["text"], record["path"]))
         total_size += record["size"]
     readable = sum(1 for record in records.values() if "text" in record)
-    print(f"색인 대상: {readable}개 파일, {total_size:,}바이트, 예상 {chunk_count}개 조각")
-    print(f"예상 시간: {expected_seconds(config, chunk_count):.1f}초 (모델 {model})")
+    print(tr("To index: {count} files, {size:,} bytes, about {chunks} chunks", count=readable, size=total_size,
+             chunks=chunk_count))
+    print(tr("Estimated time: {seconds:.1f}s (model {model})", seconds=expected_seconds(config, chunk_count), model=model))
     if existing:
-        print(f"이미 있는 컬렉션: {existing} (같은 폴더라 새로 만들지 않고 갱신합니다)")
+        print(tr("Existing collection: {name} (same folder, so it will be updated instead of created)", name=existing))
     else:
-        print(f"제안 이름: {suggest_name(root)}")
+        print(tr("Suggested name: {name}", name=suggest_name(root)))
     print_skipped(skipped)
 
 
 def command_index_new(args, config):
     if any((args.file, args.only, args.rebuild, args.prune, args.dry_run)):
-        raise RagError("새 폴더 색인에는 --name, --desc, --ext, --exclude, --auto-refresh만 쓸 수 있습니다. 미리 보려면 `rag scan <폴더>`를 실행하세요.")
+        raise RagError(tr("Indexing a new folder only accepts --name, --desc, --ext, --exclude and --auto-refresh. "
+                          "To preview, run `local-rag scan <folder>`."))
     source = resolve_folder(args.path)
     existing = find_collection_for_source(source)
     if existing:
         if args.name and args.name != existing:
-            print(f"이 폴더는 이미 '{existing}' 컬렉션입니다. 새로 만들지 않고 '{existing}'을 갱신합니다.")
+            print(tr("This folder is already collection '{name}'. Updating '{name}' instead of creating a new one.", name=existing))
         args.name = existing
         command_index_existing(args, config)
         return
@@ -978,18 +999,19 @@ def command_index_new(args, config):
         connection = open_db(db_path)
         old_source = db_metadata(connection).get("source", "")
         connection.close()
-        raise RagError(
-            f"컬렉션 '{name}'은 이미 다른 폴더({old_source})를 쓰고 있습니다.\n"
-            f"- 원본 폴더를 옮긴 것이면: rag move {name} \"{source}\"\n"
-            f"- 다른 폴더를 따로 만들려면 다른 이름을 주세요: rag index \"{source}\" --name {suggest_name(source)}"
-        )
+        raise RagError(tr(
+            "Collection '{name}' already uses another folder ({old_source}).\n"
+            "- If you moved the source folder: local-rag move {name} \"{source}\"\n"
+            "- To make a separate collection for this folder, give it another name: "
+            "local-rag index \"{source}\" --name {suggested}",
+            name=name, old_source=old_source, source=source, suggested=suggest_name(source)))
     connection = create_database(db_path, name, args.desc or "", source, config, args.auto_refresh != "off")
     try:
         extensions = parse_extensions(args.ext)
         excludes = split_values(args.exclude) or []
         update_metadata(connection, "extensions", ",".join(sorted(extensions)))
         update_metadata(connection, "excludes", json.dumps(excludes, ensure_ascii=False))
-        print(f"컬렉션 '{name}'을 만듭니다: {source} (모델 {config['embed_model']})")
+        print(tr("Creating collection '{name}': {source} (model {model})", name=name, source=source, model=config["embed_model"]))
         run_update(connection, config, name, source, extensions, excludes)
     finally:
         connection.close()
@@ -1008,7 +1030,7 @@ def command_index_existing(args, config):
             (args.file, args.only, args.rebuild, args.prune, args.dry_run, args.ext is not None, args.exclude is not None, args.path,
              args.model))
         if settings_only:
-            print("설정을 바꿨습니다.")
+            print(tr("Settings updated."))
             return
         extensions, excludes = collection_settings(metadata)
         if args.ext is not None:
@@ -1020,7 +1042,8 @@ def command_index_existing(args, config):
             update_metadata(connection, "excludes", json.dumps(excludes, ensure_ascii=False))
         source = Path(metadata["source"])
         if metadata.get("model") != target:
-            print(f"모델을 {metadata.get('model')}에서 {target}(으)로 바꿔 컬렉션 전체를 다시 만듭니다.")
+            print(tr("Changing the model from {old} to {new} and rebuilding the whole collection.", old=metadata.get("model"),
+                     new=target))
             connection.close()
             connection = None
             rebuild_with_new_model(path, metadata, config, source, extensions, excludes, args)
@@ -1033,11 +1056,12 @@ def command_index_existing(args, config):
 
 
 def rebuild_with_new_model(path, metadata, config, source, extensions, excludes, args):
-    """모델을 바꿨을 때는 임시 DB에 새로 만든 뒤 바꿔 끼운다. 실패하면 기존 컬렉션이 그대로 남는다."""
+    """After a model change, build a new DB in a temporary file and swap it in. If it fails, the existing collection stays."""
     if not source.is_dir():
-        raise RagError(f"원본 폴더를 찾을 수 없어 다시 만들 수 없습니다: {source}. 폴더를 옮겼다면 먼저 `rag move`를 실행하세요.")
+        raise RagError(tr("Cannot rebuild because the source folder was not found: {source}. "
+                          "If you moved the folder, run `local-rag move` first.", source=source))
     if args.file or args.only:
-        raise RagError("모델을 바꾼 뒤에는 컬렉션 전체만 다시 만들 수 있습니다. --file, --only 없이 실행하세요.")
+        raise RagError(tr("After changing the model, only the whole collection can be rebuilt. Run it without --file and --only."))
     name = metadata["name"]
     temporary = INDEX_DIR / f".{name}-rebuild.db"
     remove_db_files(temporary)
@@ -1065,7 +1089,7 @@ def command_index(args, config):
     elif args.name:
         command_index_existing(args, config)
     else:
-        raise RagError("rag index에는 <폴더> 또는 --name이 필요합니다.")
+        raise RagError(tr("local-rag index needs a <folder> or --name."))
 
 
 def command_move(args, config):
@@ -1074,11 +1098,11 @@ def command_move(args, config):
         new_root = resolve_folder(args.path)
         old_root = metadata.get("source", "")
         if path_key(new_root) == path_key(old_root):
-            print(f"'{args.name}'은 이미 이 폴더를 쓰고 있습니다: {new_root}")
+            print(tr("'{name}' already uses this folder: {path}", name=args.name, path=new_root))
             return
         other = find_collection_for_source(new_root)
         if other and other != args.name:
-            raise RagError(f"이 폴더는 이미 '{other}' 컬렉션의 원본입니다.")
+            raise RagError(tr("This folder is already the source of collection '{name}'.", name=other))
         normalize_stored_paths(connection)
         stored = stored_files(connection)
         extensions, excludes = collection_settings(metadata)
@@ -1098,16 +1122,19 @@ def command_move(args, config):
             else:
                 changed.append(key)
         missing = sorted(key for key in stored if key not in records)
-        print(f"컬렉션 '{args.name}'의 원본 폴더 바꾸기")
-        print(f"- 지금: {old_root}")
-        print(f"- 새 폴더: {new_root}")
-        print(f"내용이 같은 파일 {len(matched)}개(다시 임베딩하지 않음), 바뀐 파일 {len(changed)}개, "
-              f"새 파일 {len(added)}개, 새 폴더에 없는 파일 {len(missing)}개")
+        print(tr("Changing the source folder of collection '{name}'", name=args.name))
+        print(tr("- Now: {path}", path=old_root))
+        print(tr("- New folder: {path}", path=new_root))
+        print(tr("Files with the same content: {matched} (not re-embedded), changed files: {changed}, "
+                 "new files: {added}, files missing from the new folder: {missing}",
+                 matched=len(matched), changed=len(changed), added=len(added), missing=len(missing)))
         if stored and not matched and not args.force:
-            raise RagError("새 폴더에 내용이 같은 파일이 하나도 없습니다. 다른 폴더라면 새 컬렉션으로 만드세요"
-                           f"(`rag index \"{new_root}\" --name <새 이름>`). 그래도 바꾸려면 --force를 붙이세요.")
+            raise RagError(tr("No file in the new folder has the same content. If it is a different folder, create a new "
+                              "collection (`local-rag index \"{path}\" --name <new name>`). To change it anyway, add --force.",
+                              path=new_root))
         if not args.yes:
-            print(f"아직 바꾸지 않았습니다. 바꾸려면 `rag move {args.name} \"{new_root}\" --yes`를 실행하세요.")
+            print(tr("Nothing changed yet. To change it, run `local-rag move {name} \"{path}\" --yes`.", name=args.name,
+                     path=new_root))
             return
         connection.execute("BEGIN")
         try:
@@ -1119,47 +1146,49 @@ def command_move(args, config):
         except BaseException:
             connection.rollback()
             raise
-        print(f"원본 폴더를 바꿨습니다. 내용이 같은 파일 {len(matched)}개는 그대로 씁니다.")
+        print(tr("Source folder changed. {count} files with the same content are kept as they are.", count=len(matched)))
         if changed or added or missing:
-            print(f"나머지(바뀐 {len(changed)}개, 새 {len(added)}개, 없는 {len(missing)}개)는 "
-                  f"`rag index --name {args.name}`으로 갱신하세요. 자동 갱신이 켜져 있으면 다음 검색 때도 반영됩니다.")
+            print(tr("Update the rest ({changed} changed, {added} new, {missing} missing) with `local-rag index --name {name}`. "
+                     "If auto refresh is on, the next search also picks them up.",
+                     changed=len(changed), added=len(added), missing=len(missing), name=args.name))
     finally:
         connection.close()
 
 
 def refresh_before_search(connection, metadata, config, name, mode, notices):
     if mode == "no-refresh":
-        notices.append(f"[{name}] --no-refresh로 갱신하지 않고 기존 색인으로 검색합니다.")
+        notices.append(tr("[{name}] --no-refresh: searching the existing index without refreshing.", name=name))
         return
     if mode == "auto" and metadata.get("auto_refresh", "on") != "on":
-        notices.append(f"[{name}] 자동 갱신이 꺼져 있어 기존 색인으로 검색합니다.")
+        notices.append(tr("[{name}] Auto refresh is off, so searching the existing index.", name=name))
         return
     if joblock.is_running(JOB_DIR, name):
-        notices.append(f"[{name}] 지금 이 컬렉션을 색인하는 중이라 지금까지 만든 색인으로 검색합니다. "
-                       f"색인이 끝난 뒤 다시 검색하면 나머지 문서에서도 찾습니다.")
+        notices.append(tr("[{name}] This collection is being indexed right now, so searching the index built so far. "
+                          "Search again after indexing finishes to search the remaining documents too.", name=name))
         return
     root = Path(metadata.get("source", ""))
     if not root.is_dir():
-        notices.append(f"[{name}] 원본 폴더를 찾을 수 없어 기존 색인으로 검색합니다: {root}. "
-                       f"폴더를 옮겼다면 `rag move {name} <새 경로>`로 알려 주세요.")
+        notices.append(tr("[{name}] The source folder was not found, so searching the existing index: {root}. "
+                          "If you moved the folder, run `local-rag move {name} <new path>`.", name=name, root=root))
         return
     normalize_stored_paths(connection)
     extensions, excludes = collection_settings(metadata)
     plan = plan_update(connection, root, extensions, excludes)
     if plan.held:
-        notices.append(f"[{name}] 색인 파일 중 {plan.held}개(절반 넘게)가 원본에서 사라져 삭제를 보류했습니다. "
-                       f"폴더를 옮겼다면 `rag move {name} <새 경로>`를 실행하세요.")
+        notices.append(tr("[{name}] {count} indexed files (more than half) are gone from the source folder, so removing them "
+                          "is on hold. If you moved the folder, run `local-rag move {name} <new path>`.", name=name, count=plan.held))
     seconds = expected_seconds(config, plan.chunk_count())
     if seconds > AUTO_REFRESH_LIMIT_SECONDS:
         plan.changes = []
         plan.deletions = []
         apply_plan(connection, config, plan, show_progress=False)
-        notices.append(f"[{name}] 바뀐 문서가 많아(갱신 예상 {seconds:.0f}초) 갱신하지 않고 기존 색인으로 검색했습니다. "
-                       f"`rag index --name {name}`을 실행한 뒤 다시 검색하면 바뀐 내용으로 찾습니다.")
+        notices.append(tr("[{name}] Many documents changed (refresh would take about {seconds:.0f}s), so searched the existing "
+                          "index without refreshing. Run `local-rag index --name {name}` and search again to find the changes.",
+                          name=name, seconds=seconds))
         return
     done = apply_plan(connection, config, plan, show_progress=False)
-    deleted = f", 지운 파일 {len(plan.deletions)}개" if plan.deletions else ""
-    notices.append(f"[{name}] 자동 갱신: {done}개 파일{deleted}")
+    deleted = tr(", {count} files removed", count=len(plan.deletions)) if plan.deletions else ""
+    notices.append(tr("[{name}] Auto refresh: {count} files re-embedded{deleted}", name=name, count=done, deleted=deleted))
 
 
 def search_collection(name, question, config, limit, mode, notices):
@@ -1169,7 +1198,7 @@ def search_collection(name, question, config, limit, mode, notices):
         refresh_before_search(connection, metadata, config, name, mode, notices)
         vector, dimension = query_vector(config, question)
         if dimension != int(metadata["dimension"]):
-            raise RagError("질문 임베딩의 차원이 컬렉션과 다릅니다.")
+            raise RagError(tr("The question embedding has a different dimension from the collection."))
         rows = connection.execute(
             "SELECT chunks.path, chunks.title, chunks.modified, chunks.body, vec_chunks.distance "
             "FROM vec_chunks JOIN chunks ON chunks.id=vec_chunks.rowid "
@@ -1189,7 +1218,7 @@ def command_search(args, config):
     if args.all:
         names = [name for name, _, _, _ in list_collections()]
         if not names:
-            raise RagError("컬렉션이 없습니다. 먼저 `rag index <폴더>`로 만드세요.")
+            raise RagError(tr("There are no collections. Create one first with `local-rag index <folder>`."))
     else:
         names = [args.name]
     mode = "refresh" if args.refresh else "no-refresh" if args.no_refresh else "auto"
@@ -1200,7 +1229,7 @@ def command_search(args, config):
         except RagError as error:
             if not args.all:
                 raise
-            notices.append(f"[{name}] 이 컬렉션은 건너뛰었습니다: {error}")
+            notices.append(tr("[{name}] Skipped this collection: {error}", name=name, error=error))
     results.sort(key=lambda item: item["similarity"], reverse=True)
     results = results[:args.k]
     for rank, item in enumerate(results, 1):
@@ -1211,10 +1240,12 @@ def command_search(args, config):
     for notice in notices:
         print(notice)
     if not results:
-        print("검색 결과가 없습니다.")
+        print(tr("No search results."))
     for item in results:
-        print(f"\n[{item['rank']}] 유사도: {item['similarity']:.4f} | 컬렉션: {item['collection']}")
-        print(f"파일: {item['path']} | 제목: {item['title'] or '(제목 없음)'} | 문서 수정일: {item['modified']}")
+        print("\n" + tr("[{rank}] Similarity: {similarity:.4f} | Collection: {collection}", rank=item["rank"],
+                        similarity=item["similarity"], collection=item["collection"]))
+        print(tr("File: {path} | Title: {title} | Modified: {modified}", path=item["path"],
+                 title=item["title"] or tr("(no title)"), modified=item["modified"]))
         print(item["text"])
 
 
@@ -1235,13 +1266,15 @@ def command_list(args, _config):
         print(json.dumps({"collections": items}, ensure_ascii=False, indent=2))
         return
     if not items:
-        print("컬렉션이 없습니다.")
+        print(tr("There are no collections."))
         return
     for item in items:
-        missing = "" if item["source_exists"] else " | 원본 폴더 없음(옮겼다면 rag move)"
-        print(f"{item['name']} | {item['description']} | {item['source']} | 파일 {item['files']}개 | "
-              f"조각 {item['chunks']}개 | {item['model']} | 자동 갱신 {item['auto_refresh']} | "
-              f"마지막 갱신 {item['updated_at'] or '없음'}{missing}")
+        missing = "" if item["source_exists"] else tr(" | source folder missing (if you moved it, run local-rag move)")
+        print(tr("{name} | {description} | {source} | {files} files | {chunks} chunks | {model} | "
+                 "auto refresh {auto_refresh} | last updated {updated_at}{missing}",
+                 name=item["name"], description=item["description"], source=item["source"], files=item["files"],
+                 chunks=item["chunks"], model=item["model"], auto_refresh=item["auto_refresh"],
+                 updated_at=item["updated_at"] or tr("never"), missing=missing))
 
 
 def ollama_model_names(config):
@@ -1274,27 +1307,29 @@ def command_models(args, config):
         print(json.dumps({"default": config["embed_model"], "models": items}, ensure_ascii=False, indent=2))
         return 0
     if installed is None:
-        print("Ollama가 응답하지 않아 받은 모델인지는 확인하지 못했습니다.")
+        print(tr("Ollama did not respond, so could not check which models are downloaded."))
     for item in items:
-        state = "받음" if item["installed"] else "안 받음" if item["installed"] is False else "확인 못 함"
-        mark = " (기본)" if item["default"] else ""
-        users = f" | 쓰는 컬렉션: {', '.join(item['collections'])}" if item["collections"] else ""
-        print(f"{item['name']}{mark} | {item['label']} | {item['maker']}({item['country']}) | {item['license']} | "
-              f"약 {item['size_mb']}MB | {state}{users}\n    {item['note']}")
-    print("\n새 컬렉션은 기본 모델로 만듭니다. 다른 모델로 만들려면 `rag index <폴더> --model <모델>`, "
-          "모델을 받으려면 `rag models --add <모델>`(기본으로 바꾸려면 --default)을 실행하세요.")
+        state = tr("downloaded") if item["installed"] else tr("not downloaded") if item["installed"] is False else tr("not checked")
+        mark = tr(" (default)") if item["default"] else ""
+        users = tr(" | used by collections: {names}", names=", ".join(item["collections"])) if item["collections"] else ""
+        print(tr("{name}{mark} | {label} | {maker}({country}) | {license} | about {size_mb}MB | {state}{users}\n    {note}",
+                 name=item["name"], mark=mark, label=item["label"], maker=item["maker"], country=item["country"],
+                 license=item["license"], size_mb=item["size_mb"], state=state, users=users, note=item["note"]))
+    print("\n" + tr("New collections use the default model. To use another model, run `local-rag index <folder> --model <model>`. "
+                    "To download a model, run `local-rag models --add <model>` (add --default to make it the default)."))
     return 0
 
 
 def command_remove(args):
     path = INDEX_DIR / f"{validate_name(args.name)}.db"
     if not path.exists():
-        raise RagError(f"컬렉션 '{args.name}'이 없습니다.")
+        raise RagError(tr("Collection '{name}' does not exist.", name=args.name))
     if not args.yes:
-        print(f"지우지 않았습니다. 지울 파일: {path}\n원본 문서는 지우지 않습니다. 지우려면 `rag remove {args.name} --yes`를 실행하세요.")
+        print(tr("Nothing removed yet. File to remove: {path}\nThe source documents are never removed. "
+                 "To remove it, run `local-rag remove {name} --yes`.", path=path, name=args.name))
         return
     remove_db_files(path)
-    print(f"컬렉션 '{args.name}'의 DB 파일을 지웠습니다. 원본 문서는 그대로입니다.")
+    print(tr("Removed the DB file of collection '{name}'. The source documents are untouched.", name=args.name))
 
 
 def command_check(_args):
@@ -1304,19 +1339,19 @@ def command_check(_args):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="local-rag", description="문서 폴더를 로컬 RAG로 만들고 검색합니다.")
+    parser = argparse.ArgumentParser(prog="local-rag", description=tr("Turn document folders into a local RAG and search them."))
     parser.add_argument("--version", action="version", version=f"local-rag {TOOL_VERSION}")
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--debug", action="store_true", help="오류가 나면 추적 정보를 보여 줌")
+    common.add_argument("--debug", action="store_true", help=tr("show the traceback when an error occurs"))
     commands = parser.add_subparsers(dest="command", required=True)
 
-    scan = commands.add_parser("scan", parents=[common], help="저장하지 않고 대상 파일과 예상 시간을 보여 줌")
+    scan = commands.add_parser("scan", parents=[common], help=tr("show the target files and estimated time without saving"))
     scan.add_argument("path")
     scan.add_argument("--ext")
     scan.add_argument("--exclude", action="append")
     scan.add_argument("--model")
 
-    index = commands.add_parser("index", parents=[common], help="컬렉션을 만들거나 갱신")
+    index = commands.add_parser("index", parents=[common], help=tr("create or update a collection"))
     index.add_argument("path", nargs="?")
     index.add_argument("--name")
     index.add_argument("--desc")
@@ -1328,9 +1363,9 @@ def build_parser():
     index.add_argument("--prune", action="store_true")
     index.add_argument("--dry-run", action="store_true")
     index.add_argument("--auto-refresh", choices=("on", "off"))
-    index.add_argument("--model", help="임베딩 모델(새 컬렉션, 또는 기존 컬렉션을 다른 모델로 다시 만들 때)")
+    index.add_argument("--model", help=tr("embedding model (for a new collection, or to rebuild an existing one with another model)"))
 
-    search = commands.add_parser("search", parents=[common], help="질문과 가까운 조각 찾기")
+    search = commands.add_parser("search", parents=[common], help=tr("find chunks close to a question"))
     search.add_argument("question")
     target = search.add_mutually_exclusive_group(required=True)
     target.add_argument("--name")
@@ -1341,32 +1376,33 @@ def build_parser():
     refresh.add_argument("--no-refresh", action="store_true")
     search.add_argument("--json", action="store_true")
 
-    listing = commands.add_parser("list", parents=[common], help="컬렉션 목록")
+    listing = commands.add_parser("list", parents=[common], help=tr("list collections"))
     listing.add_argument("--json", action="store_true")
 
-    move = commands.add_parser("move", parents=[common], help="원본 폴더를 옮겼을 때 새 경로를 알려 줌")
+    move = commands.add_parser("move", parents=[common], help=tr("set the new path after moving a source folder"))
     move.add_argument("name")
     move.add_argument("path")
     move.add_argument("--yes", action="store_true")
     move.add_argument("--force", action="store_true")
 
-    remove = commands.add_parser("remove", parents=[common], help="컬렉션 지우기(원본 문서는 그대로)")
+    remove = commands.add_parser("remove", parents=[common], help=tr("remove a collection (source documents stay)"))
     remove.add_argument("name")
     remove.add_argument("--yes", action="store_true")
 
-    models = commands.add_parser("models", parents=[common], help="쓸 수 있는 임베딩 모델과 받은 모델")
-    models.add_argument("--add", metavar="모델", help="모델을 받는다(반입 파일이 있으면 그것을 씀)")
-    models.add_argument("--default", action="store_true", help="--add와 함께 쓰면 기본 모델로 바꾼다")
+    models = commands.add_parser("models", parents=[common], help=tr("available and downloaded embedding models"))
+    models.add_argument("--add", metavar=tr("MODEL"),
+                        help=tr("download a model (uses the offline bundle file if there is one)"))
+    models.add_argument("--default", action="store_true", help=tr("with --add, make it the default model"))
     models.add_argument("--json", action="store_true")
 
-    commands.add_parser("check", parents=[common], help="이 PC의 설치 상태 점검")
+    commands.add_parser("check", parents=[common], help=tr("check the installation on this PC"))
     return parser
 
 
 def setup_output():
-    """Windows에서 출력을 파이프로 받는 프로그램(AI 도구의 터미널 등)은 UTF-8로 읽는다.
-    Python 3.14까지는 파이프 출력이 시스템 코드 페이지(한국어 Windows는 CP949)라 글자가 깨지므로 UTF-8로 맞춘다.
-    콘솔에 바로 쓸 때는 Windows가 유니코드로 처리하므로 그대로 둔다."""
+    """On Windows, programs that read output through a pipe (like an AI tool's terminal) read UTF-8.
+    Up to Python 3.14, piped output uses the system code page (CP949 on Korean Windows) and breaks characters,
+    so switch it to UTF-8. Writing straight to a console is left as is, since Windows handles Unicode there."""
     for stream in (sys.stdout, sys.stderr):
         if not hasattr(stream, "reconfigure"):
             continue
@@ -1380,7 +1416,8 @@ def setup_output():
 
 
 def index_job_key(args):
-    """같은 컬렉션의 색인이 겹치지 않게 잠글 이름. 알 수 없으면 None(잠그지 않고 실행해 오류를 그대로 보여 줌)."""
+    """Lock name that keeps index jobs of the same collection from overlapping. None if unknown
+    (run without a lock and show the error as is)."""
     try:
         if args.path:
             source = resolve_folder(args.path)
@@ -1412,12 +1449,13 @@ def main(argv=None):
     if getattr(args, "model", None):
         args.model = normalize_model(args.model)
     if getattr(args, "k", 1) < 1:
-        parser.error("-k는 1 이상이어야 합니다.")
-    # --debug는 추적 정보를 그대로 보여야 하므로 잠금 없이 바로 실행한다.
+        parser.error(tr("-k must be 1 or more."))
+    # --debug must show the traceback as is, so it runs right away without the lock.
     if args.command == "index" and not args.dry_run and not args.debug and not os.environ.get("RAG_NO_JOB"):
         key = index_job_key(args)
         if key:
-            return joblock.run(JOB_DIR, key, job_signature(args), f"컬렉션 '{key}' 색인", lambda: run_command(args))
+            return joblock.run(JOB_DIR, key, job_signature(args), tr("index collection '{name}'", name=key),
+                               lambda: run_command(args))
     return run_command(args)
 
 
@@ -1436,12 +1474,13 @@ def run_command(args):
         handlers[args.command](args, config)
         return 0
     except KeyboardInterrupt:
-        print("\n중단했습니다. 끝난 파일은 저장되어 있으니 같은 명령을 다시 실행하면 이어서 합니다.", file=sys.stderr)
+        print("\n" + tr("Stopped. Finished files are saved, so running the same command again continues where it left off."),
+              file=sys.stderr)
         return 130
     except Exception as error:
         if args.debug:
             raise
-        print(f"오류: {error}", file=sys.stderr)
+        print(f"error: {error}", file=sys.stderr)
         return 1
 
 
