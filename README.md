@@ -133,6 +133,19 @@ The default is Google's EmbeddingGemma: small, fast on CPU-only PCs, and among t
 - Some companies restrict models by country of origin or license. `local-rag models` shows the maker, country, base model and license of each.
 - Each collection keeps the model it was made with, so collections can use different models.
 
+### Other embedding servers
+
+Models named `openai:<name>` are embedded by an OpenAI-compatible server instead of Ollama: a local server such as LM Studio, llama.cpp's `llama-server`, vLLM or LocalAI, a company server, or OpenAI itself.
+
+```sh
+# a server on this PC (LM Studio's default port)
+sh install.sh --yes --model openai:text-embedding-nomic-embed-text-v1.5 --openai-base-url http://127.0.0.1:1234/v1
+# OpenAI (the key is read from the OPENAI_API_KEY environment variable at run time, never stored)
+sh install.sh --yes --model openai:text-embedding-3-small
+```
+
+`--openai-key-env NAME` reads the key from another environment variable. With a remote server, every chunk of every indexed document is sent to that server, so choose it only for documents that may go there.
+
 ## Apps without a terminal (MCP)
 
 Claude Desktop and other MCP apps cannot run commands, so local-rag also runs as an MCP server with two read-only tools, `search` and `list_collections`. Choose the apps when installing (`--mcp claude-desktop`), or later:

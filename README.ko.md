@@ -133,6 +133,19 @@ local-rag list
 - 회사에 따라 모델을 만든 나라나 라이선스를 따지기도 합니다. `local-rag models`에 모델마다 만든 곳, 나라, 바탕 모델, 라이선스가 나옵니다.
 - 컬렉션은 만들 때 쓴 모델을 계속 쓰므로 컬렉션마다 모델이 달라도 됩니다.
 
+### 다른 임베딩 서버
+
+`openai:<이름>` 모양의 모델은 Ollama 대신 OpenAI 호환 서버가 임베딩을 만듭니다. LM Studio, llama.cpp의 `llama-server`, vLLM, LocalAI 같은 내 PC의 서버, 회사 서버, OpenAI 자체를 쓸 수 있습니다.
+
+```sh
+# 내 PC의 서버(LM Studio 기본 포트)
+sh install.sh --yes --model openai:text-embedding-nomic-embed-text-v1.5 --openai-base-url http://127.0.0.1:1234/v1
+# OpenAI(키는 실행할 때 환경 변수 OPENAI_API_KEY에서 읽고, 저장하지 않음)
+sh install.sh --yes --model openai:text-embedding-3-small
+```
+
+키를 다른 환경 변수에서 읽으려면 `--openai-key-env 이름`을 붙입니다. 바깥 서버를 쓰면 색인하는 모든 문서의 모든 조각이 그 서버로 전송되니, 그래도 되는 문서에만 씁니다.
+
 ## 터미널이 없는 앱(MCP)
 
 Claude Desktop 같은 MCP 앱은 명령을 실행하지 못하므로, local-rag는 읽기 전용 도구 두 개(`search`, `list_collections`)를 주는 MCP 서버로도 동작합니다. 설치할 때 앱을 고르거나(`--mcp claude-desktop`) 나중에 넣습니다.

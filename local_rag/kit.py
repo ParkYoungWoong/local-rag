@@ -279,6 +279,11 @@ def save_json(path, data):
     os.replace(temporary, path)
 
 
+def openai_url():
+    config = load_json(CONFIG_FILE) or {}
+    return (config.get("openai_base_url") or "https://api.openai.com/v1").rstrip("/")
+
+
 def ollama_url():
     config = load_json(CONFIG_FILE) or load_json(DEFAULT_CONFIG_FILE) or {}
     return config.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
@@ -939,6 +944,15 @@ def collection_models(index_dir=None):
     return found
 
 
+def is_openai(model):
+    """Models named "openai:<name>" come from an OpenAI-compatible server, not from Ollama."""
+    return (model or "").startswith("openai:")
+
+
+def ollama_needed(models):
+    return any(not is_openai(model) for model in models)
+
+
 def needed_models(chosen=None):
     """Models to prepare when installing: the default model, models used by collections, and models in the offline bundle."""
     models = [chosen or default_model()]
@@ -951,6 +965,16 @@ def needed_models(chosen=None):
 def measure_speed(config, model):
     """Embed 16 Korean paragraphs at once to measure this PC's chunks per second."""
     paragraph = ("사내 문서 검색 속도를 재기 위한 시험 문단입니다. 장비 점검 기준과 보고 절차, 담당자 배정 규칙을 설명합니다. " * 12)[:900]
+    if is_openai(model):
+        import cli
+        bound = dict(config, embed_model=model)
+        try:
+            _, dimension = cli.embed(bound, ["준비"])
+            started = time.time()
+            cli.embed(bound, [paragraph] * 16)
+        except cli.RagError as error:
+            raise KitError(str(error)) from error
+        return round(16 / max(time.time() - started, 0.001), 3), dimension
     payload = {"model": model, "keep_alive": config["keep_alive"], "options": {"num_ctx": config["num_ctx"]}}
     for attempt in range(3):
         try:
@@ -979,6 +1003,11 @@ def measure_speed(config, model):
                               model=model, error=error)) from error
 
 
+# Settings chosen by the user that survive a reinstall (the rest of config.json comes from config.default.json).
+PRESERVED_CONFIG_KEYS = ("ollama_url", "openai_base_url", "openai_api_key_env", "lang", "docs", "agents",
+                         "auto_approve", "mcp", "repo")
+
+
 def write_config(model=None, measure=(), chosen=False):
     """Write config.json with the default model and the speed of each measured model.
     chosen: whether the user chose the default model."""
@@ -986,8 +1015,9 @@ def write_config(model=None, measure=(), chosen=False):
     if not config:
         raise KitError(tr("config.default.json is missing. Download local-rag again."))
     current = load_json(CONFIG_FILE) or {}
-    if current.get("ollama_url"):
-        config["ollama_url"] = current["ollama_url"]
+    for key in PRESERVED_CONFIG_KEYS:
+        if current.get(key) is not None:
+            config[key] = current[key]
     config["embed_model"] = model or current.get("embed_model") or model_catalog()[1]
     config["embed_model_chosen"] = bool(chosen) or bool(current.get("embed_model_chosen")
                                                          and current.get("embed_model") == config["embed_model"])
@@ -2219,8 +2249,11 @@ def check_items():
     add("config.json", bool(config),
         tr("present, default model {model}", model=config.get("embed_model")) if config else tr("missing"),
         "" if config else tr("Ask your AI tool to install local-rag; that creates it."))
+    wanted = [default_model()] + [model for model in collection_models() if model != default_model()]
     running = ollama_running()
-    if running:
+    if not ollama_needed(wanted):
+        add("Ollama", True, tr("not needed (the models come from an OpenAI-compatible server)"))
+    elif running:
         ollama_detail = tr("{url} responds, version {version}", url=ollama_url(), version=running)
         ollama_fix = ""
     else:
@@ -2230,10 +2263,13 @@ def check_items():
                              "staff whether security software blocks Ollama.") + ollama_log_text(ollama_log_tail()))
         else:
             ollama_fix = tr("Ask your AI tool to install local-rag; that installs Ollama.")
-    add("Ollama", bool(running), ollama_detail, ollama_fix)
+    if ollama_needed(wanted):
+        add("Ollama", bool(running), ollama_detail, ollama_fix)
     models = ollama_models() if running else None
-    wanted = [default_model()] + [model for model in collection_models() if model != default_model()]
     for model in wanted:
+        if is_openai(model):
+            add(tr("Embedding model {model}", model=model), True, tr("{model}: served by {url}", model=model, url=openai_url()))
+            continue
         has_model = bool(models and model in models)
         users = collection_models().get(model, [])
         detail = tr("present") if has_model else tr("missing") if running else tr("(after checking Ollama)")
@@ -2694,7 +2730,9 @@ def plan_steps(options):
     steps.append((tr("Virtual environment and sqlite-vec"), tr("leave as is") if version else
                   (tr("install from the offline bundle") if offline_wheel() else tr("download from the internet and install")),
                   False))
-    if ollama_running():
+    if not ollama_needed(needed_models(model)):
+        steps.append(("Ollama", tr("not needed (the models come from an OpenAI-compatible server)"), False))
+    elif ollama_running():
         steps.append(("Ollama", tr("running, leave as is"), False))
     elif find_ollama_app():
         steps.append(("Ollama", tr("installed, start the app"), False))
@@ -2706,13 +2744,15 @@ def plan_steps(options):
     present = ollama_models() or []
     parts = []
     for name in needed_models(model):
-        if name in present:
+        if is_openai(name):
+            parts.append(tr("{model}: served by {url}", model=name, url=openai_url()))
+        elif name in present:
             parts.append(tr("{model} already present", model=model_label(name)))
         elif model_files(OFFLINE / "models", name):
             parts.append(tr("{model}, copy from the offline bundle", model=model_label(name)))
         else:
             parts.append(tr("{model}, download from the internet", model=model_label(name)))
-    missing = any(name not in present for name in needed_models(model))
+    missing = any(name not in present and not is_openai(name) for name in needed_models(model))
     steps.append((tr("Embedding model"), tr("default {models}", models="; ".join(parts))
                   + (f" -> {ollama_models_dir()}" if missing else ""), missing))
     steps.append(("config.json", tr("measure and save this PC's embedding speed"), False))
@@ -2897,23 +2937,36 @@ def install_steps(args, options):
         install_pypdf(str(venv_python()), dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_NO_INPUT="1"))
     finish(f"sqlite-vec {version}")
     start(2)
-    if not ollama_running():
-        app = find_ollama_app()
-        if app:
-            note(tr("Starting the Ollama app."))
-            if not bring_up_ollama(app, 60):
-                raise ollama_failed(tr("after starting the app"))
-        else:
-            install_ollama()
-    finish(tr("version {version}", version=ollama_running()))
+    if not ollama_needed(needed_models(model)):
+        finish(tr("not needed (the models come from an OpenAI-compatible server)"))
+    else:
+        if not ollama_running():
+            app = find_ollama_app()
+            if app:
+                note(tr("Starting the Ollama app."))
+                if not bring_up_ollama(app, 60):
+                    raise ollama_failed(tr("after starting the app"))
+            else:
+                install_ollama()
+        finish(tr("version {version}", version=ollama_running()))
     start(3)
-    for name in needed_models(model):
-        note(f"{model_label(name)}: {ensure_model(name)}")
-    finish(", ".join(needed_models(model)))
-    start(4)
     carried = carry_config(previous)
     if carried:
         note(tr("Settings brought over from {folder}", folder=carried))
+    if args.openai_base_url or args.openai_key_env:
+        current = load_json(CONFIG_FILE) or load_json(DEFAULT_CONFIG_FILE) or {}
+        if args.openai_base_url:
+            current["openai_base_url"] = args.openai_base_url
+        if args.openai_key_env:
+            current["openai_api_key_env"] = args.openai_key_env
+        save_json(CONFIG_FILE, current)
+    for name in needed_models(model):
+        if is_openai(name):
+            note(tr("{model}: served by {url}", model=name, url=openai_url()))
+            continue
+        note(f"{model_label(name)}: {ensure_model(name)}")
+    finish(", ".join(needed_models(model)))
+    start(4)
     chosen, results = write_config(model, chosen=explicit)
     config = load_json(CONFIG_FILE) or {}
     config.update({key: options[key]["value"] for key in OPTION_ORDER if key != "model"})
@@ -3000,7 +3053,7 @@ def command_add_model(args):
     """Download one more model (from the offline bundle when it has it). With --default it becomes the default model
     for new collections."""
     model = normalize_model(args.model)
-    if not ollama_running():
+    if not is_openai(model) and not ollama_running():
         app = find_ollama_app()
         if not app:
             raise KitError(tr("Ollama is not installed. First ask your AI tool to install local-rag from the install folder."))
@@ -3009,7 +3062,8 @@ def command_add_model(args):
     if not catalog_entry(model):
         say(tr("Note: {model} is not in the models.json list. It is used without question and document formats.",
                model=model))
-    say(f"{model_label(model)}: {ensure_model(model)}")
+    if not is_openai(model):
+        say(f"{model_label(model)}: {ensure_model(model)}")
     config = load_json(CONFIG_FILE)
     if not config:
         raise KitError(tr("config.json is missing. First ask your AI tool to install local-rag from the install folder."))
@@ -3247,6 +3301,9 @@ def build_parser():
     install.add_argument("--mcp", help=tr("MCP apps to register, separated by commas, or none: claude-desktop, cursor, "
                                           "vscode, gemini, codex, claude-code"))
     install.add_argument("--no-browser", action="store_true", help=tr("do not open the progress page in a browser"))
+    install.add_argument("--openai-base-url", help=tr("URL of an OpenAI-compatible embedding server, for models named "
+                                                      "openai:<name> (default https://api.openai.com/v1)"))
+    install.add_argument("--openai-key-env", help=tr("environment variable that holds its API key (default OPENAI_API_KEY)"))
     add_model = commands.add_parser("add-model")
     add_model.add_argument("model")
     add_model.add_argument("--default", action="store_true")

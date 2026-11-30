@@ -43,6 +43,7 @@ local-rag check
 - 내용이 같고 수정 시각만 바뀐 파일(복사한 파일 등)은 다시 임베딩하지 않고 수정 시각만 새로 기록합니다.
 - `._*`, `.DS_Store`, `Thumbs.db`, `~$*` 같은 운영체제와 Office의 임시 파일은 조용히 건너뜁니다.
 - Windows에서는 긴 경로(260자 초과)도 `\\?\` 접두사로 엽니다.
+- `openai:<이름>` 모양의 모델은 Ollama 대신 OpenAI 호환 서버(`config.json`의 `openai_base_url`, 키는 `openai_api_key_env`에 적힌 환경 변수, 기본 `OPENAI_API_KEY`)가 임베딩을 만듭니다.
 - 컬렉션마다 만들 때 쓴 모델(`metadata.model`)로 문서와 질문을 임베딩합니다. 모델마다 입력 형식은 `models.json`의 `query`, `document`에 있고(`{question}`, `{instruction}`, `{title}`, `{text}`), 목록에 없는 모델은 형식 없이 씁니다.
 - Windows에서 출력을 파이프로 받으면(AI 도구의 터미널 등) UTF-8로 씁니다.
 - `index`(`--dry-run` 제외)는 컬렉션마다 한 번에 하나만 돕니다. 같은 명령을 다시 실행하면 진행 중인 작업에 이어 붙어 진행 상황과 결과를 보여 주고, 옵션이 다르면 앞 작업이 끝난 뒤 시작합니다. 앞 작업이 중간에 꺼졌으면 이어서 진행합니다. 잠금과 기록은 `indexes/.jobs/`에 있고, 출력은 `[job start]`로 시작해 `[job end] ok` 또는 `[job end] failed (exit code N)`로 끝납니다.
@@ -57,6 +58,7 @@ local-rag install [--yes] [--recommended] [--plan] [--json] [--home 폴더] [--h
                   [--lang en|ko] [--docs ko|en|multilingual] [--model 모델]
                   [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
                   [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
+                  [--openai-base-url URL] [--openai-key-env 이름]
 local-rag update [--yes] [--branch main]
 local-rag uninstall [--yes]
 local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]

@@ -160,5 +160,14 @@
   "as good as the best within measurement noise, and smaller and faster": "측정 오차 안에서 가장 좋은 모델과 같고, 더 작고 빠름",
   "the best measured quality among models this PC runs comfortably": "이 PC가 무리 없이 돌리는 모델 중 측정 품질이 가장 높음",
   "{why} ({measured}, {tier} tier)": "{why}({measured}, {tier} 등급)",
-  "{tier} tier, {measured}": "{tier} 등급, {measured}"
+  "{tier} tier, {measured}": "{tier} 등급, {measured}",
+  "The embedding server did not return the expected number of vectors.": "임베딩 서버가 예상한 개수의 벡터를 돌려주지 않았습니다.",
+  "The embedding server at {url} refused the request ({code}). Put the API key in the environment variable {name}.": "{url}의 임베딩 서버가 요청을 거부했습니다({code}). API 키를 환경 변수 {name}에 넣으세요.",
+  "The embedding server at {url} returned an error ({code}): {detail}": "{url}의 임베딩 서버가 오류를 돌려줬습니다({code}): {detail}",
+  "Could not reach the embedding server at {url}: {error}": "{url}의 임베딩 서버에 접속하지 못했습니다: {error}",
+  "Could not process the embedding server's response: {error}": "임베딩 서버의 응답을 처리하지 못했습니다: {error}",
+  "not needed (the models come from an OpenAI-compatible server)": "필요 없음(모델을 OpenAI 호환 서버가 제공)",
+  "{model}: served by {url}": "{model}: {url}에서 제공",
+  "URL of an OpenAI-compatible embedding server, for models named openai:<name> (default https://api.openai.com/v1)": "openai:<이름> 모델에 쓰는 OpenAI 호환 임베딩 서버 주소(기본 https://api.openai.com/v1)",
+  "environment variable that holds its API key (default OPENAI_API_KEY)": "그 서버의 API 키가 든 환경 변수(기본 OPENAI_API_KEY)"
 }

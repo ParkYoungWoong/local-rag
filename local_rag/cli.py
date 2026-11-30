@@ -309,7 +309,7 @@ def create_database(path, name, description, source, config, auto_refresh=True):
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
     if path.exists():
         raise RagError(tr("The collection DB already exists: {path}", path=path))
-    _, dimension = ollama_embed(config, ["초기 벡터 차원 확인"])
+    _, dimension = embed(config, ["초기 벡터 차원 확인"])
     # Build under another name and swap it in, so a search or list during the build never sees a half-built DB.
     temporary = path.with_name(f".{path.stem}-new.db")
     remove_db_files(temporary)
@@ -693,18 +693,78 @@ def ollama_embed(config, texts, retry=True):
     vectors = payload.get("embeddings")
     if not isinstance(vectors, list) or len(vectors) != len(texts) or not vectors:
         raise RagError(tr("Ollama did not return the expected number of embedding vectors."))
+    return vectors, check_vectors(vectors, len(texts))
+
+
+# Models named "openai:<name>" are embedded by an OpenAI-compatible server instead of Ollama: OpenAI itself, or a
+# local server such as LM Studio, llama.cpp's llama-server, vLLM or LocalAI (config "openai_base_url").
+OPENAI_PREFIX = "openai:"
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def is_openai_model(model):
+    return (model or "").startswith(OPENAI_PREFIX)
+
+
+def embed(config, texts):
+    if is_openai_model(config["embed_model"]):
+        return openai_embed(config, texts)
+    return ollama_embed(config, texts)
+
+
+def check_vectors(vectors, count):
+    if not isinstance(vectors, list) or len(vectors) != count or not vectors:
+        raise RagError(tr("The embedding server did not return the expected number of vectors."))
     dimension = len(vectors[0])
     for vector in vectors:
-        if len(vector) != dimension or not dimension or any(
+        if not isinstance(vector, list) or len(vector) != dimension or not dimension or any(
                 not isinstance(value, (int, float)) or not math.isfinite(value) for value in vector):
             raise RagError(tr("The embedding vectors differ in dimension or contain NaN or infinite values."))
-    return vectors, dimension
+    return dimension
+
+
+def openai_embed(config, texts):
+    base = (config.get("openai_base_url") or "https://api.openai.com/v1").rstrip("/")
+    key_name = config.get("openai_api_key_env") or "OPENAI_API_KEY"
+    key = os.environ.get(key_name, "")
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    model = config["embed_model"][len(OPENAI_PREFIX):]
+    request = urllib.request.Request(base + "/embeddings", headers=headers,
+                                     data=json.dumps({"model": model, "input": texts}).encode("utf-8"))
+    host = urllib.parse.urlparse(base).hostname or ""
+    # A server on this PC must not go through a company proxy; remote servers use the system proxy settings.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if host in LOCAL_HOSTS else \
+        urllib.request.build_opener()
+    try:
+        with opener.open(request, timeout=300) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        try:
+            detail = error.read().decode("utf-8", errors="replace")[:300]
+        except OSError:
+            detail = ""
+        if error.code in (401, 403):
+            raise RagError(tr("The embedding server at {url} refused the request ({code}). Put the API key in the "
+                              "environment variable {name}.", url=base, code=error.code, name=key_name)) from error
+        raise RagError(tr("The embedding server at {url} returned an error ({code}): {detail}", url=base,
+                          code=error.code, detail=detail)) from error
+    except (urllib.error.URLError, ConnectionError, TimeoutError) as error:
+        raise RagError(tr("Could not reach the embedding server at {url}: {error}", url=base, error=error)) from error
+    except json.JSONDecodeError as error:
+        raise RagError(tr("Could not process the embedding server's response: {error}", error=error)) from error
+    items = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        raise RagError(tr("The embedding server did not return the expected number of vectors."))
+    vectors = [item.get("embedding") for item in sorted(items, key=lambda item: item.get("index", 0))]
+    return vectors, check_vectors(vectors, len(texts))
 
 
 def query_vector(config, question):
     template = model_profile(config["embed_model"])["query"]
     text = fill(template, {"instruction": config.get("query_instruction", ""), "question": nfc(question)})
-    vectors, dimension = ollama_embed(config, [text])
+    vectors, dimension = embed(config, [text])
     return vectors[0], dimension
 
 
@@ -811,7 +871,7 @@ def embed_record(config, record, on_batch=None):
     vectors, dimension = [], None
     for offset in range(0, len(chunks), EMBED_BATCH_SIZE):
         batch = chunks[offset:offset + EMBED_BATCH_SIZE]
-        result, current = ollama_embed(config, [embedding_text(record["path"], title, body, config["embed_model"])
+        result, current = embed(config, [embedding_text(record["path"], title, body, config["embed_model"])
                                                 for title, body in batch])
         if dimension is not None and dimension != current:
             raise RagError(tr("The embedding dimension changed between requests."))

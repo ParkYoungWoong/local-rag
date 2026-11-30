@@ -43,6 +43,7 @@ How it behaves:
 - Files whose content is the same and only the modified time changed (copies) are not embedded again; only the time is updated.
 - System and Office temporary files (`._*`, `.DS_Store`, `Thumbs.db`, `~$*`) are skipped silently.
 - On Windows, long paths (over 260 characters) are opened with the `\\?\` prefix.
+- Models named `openai:<name>` are embedded by an OpenAI-compatible server (`openai_base_url` in `config.json`, key from the environment variable in `openai_api_key_env`, default `OPENAI_API_KEY`) instead of Ollama.
 - Each collection embeds documents and questions with the model it was made with (`metadata.model`). The input formats per model are `query` and `document` in `models.json` (`{question}`, `{instruction}`, `{title}`, `{text}`); models not listed there are used without a format.
 - On Windows, output read through a pipe (AI tool terminals) is UTF-8.
 - `index` (except `--dry-run`) runs one at a time per collection. Running the same command again attaches to the running job and shows its progress and result; with different options it starts after the running job. A job that stopped halfway continues where it left off. Locks and logs are in `indexes/.jobs/`. Output starts with `[job start]` and ends with `[job end] ok` or `[job end] failed (exit code N)`.
@@ -57,6 +58,7 @@ local-rag install [--yes] [--recommended] [--plan] [--json] [--home folder] [--h
                   [--lang en|ko] [--docs ko|en|multilingual] [--model model]
                   [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
                   [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
+                  [--openai-base-url URL] [--openai-key-env NAME]
 local-rag update [--yes] [--branch main]
 local-rag uninstall [--yes]
 local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
