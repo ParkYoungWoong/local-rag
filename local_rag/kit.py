@@ -3359,6 +3359,9 @@ def main(argv=None):
             i18n.set_language(args.lang)
         target = Path(args.home).expanduser().absolute() if args.home else (SOURCE if args.here else default_home())
         use_home(target)
+    elif not (SOURCE / "config.json").exists() and (default_home() / "config.json").exists():
+        # Run from a downloaded copy (not installed): check, models, update and uninstall look at the install folder.
+        use_home(default_home())
     handlers = {"check": command_check, "install": command_install, "prepare": command_prepare, "pack": command_pack,
                 "copy-to": command_copy_to, "uninstall": command_uninstall, "add-model": command_add_model,
                 "models": command_models, "recommend": command_recommend, "mcp-config": command_mcp_config,

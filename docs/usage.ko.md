@@ -51,6 +51,21 @@ local-rag check
 - 색인 중인 컬렉션을 검색하면 자동 갱신을 건너뛰고 지금까지 만든 색인으로 찾습니다.
 - Ollama가 꺼져 있으면 앱을 켜고, 앱이 응답하지 않으면 서버를 따로 띄웁니다(`ollama_url`이 이 PC일 때만).
 
+## Python 라이브러리
+
+설치 폴더의 Python(sqlite-vec가 들어 있음)으로 씁니다.
+
+```python
+import sys
+sys.path.insert(0, "/Users/me/.local-rag")  # 설치 폴더(LOCAL_RAG_HOME)
+import local_rag
+
+local_rag.collections()
+local_rag.search("신입 사원 연차는 며칠이야?", k=3)
+```
+
+설치 폴더에서 `python -m local_rag <명령>`은 `local-rag <명령>`과 같습니다. 다른 언어에서는 `--json`을 붙인 명령 출력을 읽습니다([integration.md](../skill/local-rag/integration.md) 참고).
+
 ## 설치와 관리
 
 ```text

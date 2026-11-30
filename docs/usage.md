@@ -51,6 +51,21 @@ How it behaves:
 - Searching a collection that is being indexed skips the auto refresh and uses the index made so far.
 - If Ollama is off, the app is started, or the server directly when the app does not respond (only when `ollama_url` is this PC).
 
+## Python library
+
+With the install folder's Python (it has sqlite-vec):
+
+```python
+import sys
+sys.path.insert(0, "/Users/me/.local-rag")  # the install folder (LOCAL_RAG_HOME)
+import local_rag
+
+local_rag.collections()
+local_rag.search("How many vacation days do new employees get?", k=3)
+```
+
+`python -m local_rag <command>` (from the install folder) is the same as `local-rag <command>`. Other languages can run the command with `--json` (see [integration.md](../skill/local-rag/integration.md)).
+
 ## Install and maintenance
 
 ```text
