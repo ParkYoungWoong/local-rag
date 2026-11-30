@@ -172,7 +172,7 @@
   "Collection {name}": "컬렉션 {name}",
   "{folder} (source folder missing)": "{folder} (원본 폴더 없음)",
   "If you moved the folder, ask '/local-rag I moved the source folder of the {name} collection to <new path>'.": "폴더를 옮겼다면 '/local-rag {name} 컬렉션의 원본 폴더를 <새 경로>로 옮겼어'라고 요청하세요.",
-  "local-rag check ({os}, {machine}, Python {python})": "local-rag 점검 ({os}, {machine}, Python {python})",
+  "local-rag {version} check ({os}, {machine}, Python {python})": "local-rag {version} 점검 ({os}, {machine}, Python {python})",
   "Ollama is off, so it is turned on (may take about a minute).": "Ollama가 꺼져 있어 켭니다(1분쯤 걸릴 수 있음).",
   "leave as is": "그대로 둠",
   "install from the offline bundle": "반입 파일로 설치",

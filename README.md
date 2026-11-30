@@ -170,6 +170,7 @@ It collects the Ollama installer, a portable Python, sqlite-vec, pypdf and the m
 ## Update, check, uninstall
 
 ```sh
+local-rag --version        # installed version (what changed: CHANGELOG.md)
 local-rag update --yes     # latest version, same settings, models and collections
 local-rag check            # what is installed and what to fix
 local-rag uninstall --yes  # removes the command, skills and MCP entries; keeps Ollama, models and ~/.local-rag

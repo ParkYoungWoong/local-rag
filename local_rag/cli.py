@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "3.0.0"
+TOOL_VERSION = "3.1.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"

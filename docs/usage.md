@@ -74,7 +74,7 @@ local-rag install [--yes] [--recommended] [--plan] [--json] [--home folder] [--h
                   [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
                   [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
                   [--openai-base-url URL] [--openai-key-env NAME]
-local-rag update [--yes] [--branch main]
+local-rag update [--yes] [--branch main] [--force]
 local-rag uninstall [--yes]
 local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
 local-rag mcp-config [app] [--write]
@@ -88,7 +88,7 @@ Before installing, run the same commands with `python3 local_rag/cli.py ...` fro
 | Command | What it does |
 | --- | --- |
 | `install` | In a terminal without `--yes`: asks questions (language, document language, model with recommendation, skill folders, auto-approve rules, MCP apps), shows the plan and installs after a yes. Without a terminal (AI tools) or with `--plan`: only the plan; `--json` gives it as JSON. With `--yes`: installs. Options not given are kept from the current install, or use the defaults; `--recommended` uses the values recommended for this PC instead |
-| `update` | Downloads the latest version and installs it over this one with the same settings (a clone used with `--here` is updated with `git pull --ff-only`) |
+| `update` | Shows the installed and the latest version (`3.0.0 -> 3.1.0`), downloads the latest and installs it over this one with the same settings (a clone used with `--here` is updated with `git pull --ff-only`). Does nothing when the latest version is already installed; `--force` installs it again |
 | `uninstall` | Removes the PATH entry, `LOCAL_RAG_HOME`, the launcher, the skills and the MCP entries. Ollama, models, the install folder with its collections and the auto-approve rules stay |
 | `recommend` | Detects the CPU, memory, GPU, disk and Ollama version and recommends a model for the documents' language, with alternatives and rough hardware needs |
 | `mcp-config` | Shows the MCP server entry for Claude Desktop, Cursor, VS Code, Gemini CLI, Codex or Claude Code; `--write` adds it |
@@ -110,6 +110,10 @@ Where install changes the PC:
 The launcher exists because AI tools opened before the install keep the old PATH. The installed SKILL.md also ends with this PC's full path to `local-rag`, so the AI can use it when the name is not found.
 
 Files are backed up to `backup/` in the install folder before they are changed.
+
+## Versions
+
+local-rag follows [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on (commands, options, `--json` fields, settings, collections that must be rebuilt). `local-rag --version` and the first line of `local-rag check` show the installed version. What changed in each version is in [CHANGELOG.md](../CHANGELOG.md) and on the [releases page](https://github.com/ParkYoungWoong/local-rag/releases).
 
 ## Taking over the older kit
 

@@ -6,12 +6,21 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   quick:
-    name: Translations and self-test without Ollama
+    name: Version, translations and self-test without Ollama
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Semantic version raised when the program changed, and listed in CHANGELOG.md
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tests/check_version.py --base "$BASE"
       - name: Every message has a Korean translation
         run: python3 tests/check_i18n.py
       - name: Self-test (no Ollama)
@@ -93,3 +102,25 @@ jobs:
           if ($result.mrr -lt 0.8) { exit 1 }
           & $lr recommend
           & $lr uninstall --yes
+
+  release:
+    name: Release this version (tag and GitHub release)
+    needs: install
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish vX.Y.Z with its CHANGELOG.md entry, unless it is already released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(python3 tests/check_version.py --print)
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is already released"
+          else
+            python3 tests/check_version.py --notes > notes.md
+            gh release create "v$version" --target "$GITHUB_SHA" --title "local-rag $version" --notes-file notes.md
+          fi

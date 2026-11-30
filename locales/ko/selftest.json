@@ -35,5 +35,6 @@
   "34. If the indexing process dies, the attached run continues the job to the end": "34. 색인하던 프로세스가 꺼지면, 이어 붙어 있던 쪽이 이어서 끝까지 함",
   "expected {expected}, actual {actual}": "예상 {expected}, 실제 {actual}",
   "local-rag self-test": "local-rag 자체 시험",
-  "Result: {passed} passed, {failed} failed": "결과: {passed}개 통과, {failed}개 실패"
+  "Result: {passed} passed, {failed} failed": "결과: {passed}개 통과, {failed}개 실패",
+  "45. Version: X.Y.Z, the same as the top of CHANGELOG.md and the installed copy; versions compare as numbers": "45. 버전: X.Y.Z 형식이고 CHANGELOG.md 맨 위, 설치된 복사본과 같으며, 버전은 숫자로 비교"
 }

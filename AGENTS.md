@@ -55,7 +55,7 @@ The install scripts find a Python 3.10+ that can load SQLite extensions, or down
 
 ## Update
 
-Run `local-rag update` to see the plan, then `local-rag update --yes`. It downloads the latest version and installs it over the current one, keeping the settings, models and collections. On a PC without internet, bring a new offline bundle and install from it.
+Run `local-rag update` to see the plan with the version change (`Update: local-rag 3.0.0 -> 3.1.0`), then `local-rag update --yes`. If it says the latest version is already installed, tell the user and stop. What changed is in `CHANGELOG.md`. It downloads the latest version and installs it over the current one, keeping the settings, models and collections. On a PC without internet, bring a new offline bundle and install from it.
 
 ## Check
 
@@ -79,3 +79,9 @@ On a PC with internet access, prepares a folder for a PC without internet (for e
 - Messages are English source strings in `tr()`; Korean is in `locales/ko/*.json`. Run `python3 tests/check_i18n.py` after changing messages.
 - Self-test: `python3 tests/selftest.py --pure` runs without Ollama; the full run needs Ollama and the default model. Install a development copy with `python3 local_rag/cli.py install --here --yes` only on a test machine.
 - Markers read by AI tools (`[job start]`, `[job end]`, `[ok]`, `[warn]`, `[fail]`, `next:`, `error:`, `[changes settings]`) are never translated.
+- Versions follow semantic versioning. The version is `TOOL_VERSION` in `local_rag/cli.py`. When a change touches what users run (`local_rag/`, `bin/`, `skill/`, `locales/`, `offline/wheels/`, `install.sh`, `install.ps1`, `models.json`, `config.default.json`), raise it and add an entry at the top of `CHANGELOG.md` (`## X.Y.Z - YYYY-MM-DD`, then what changed for users, in English):
+  - patch (3.1.0 -> 3.1.1): fixes and changes that keep every use working (messages, measured quality numbers, skill wording).
+  - minor (3.1.0 -> 3.2.0): new commands, options, document formats, models, settings or `--json` fields; existing use keeps working.
+  - major (3.1.0 -> 4.0.0): something users, scripts or AI tools relied on stops working: removed or renamed commands, options, `--json` fields, untranslated markers, `config.json` keys, MCP tools or Python API functions, or collections that must be rebuilt.
+  - Compare with GitHub (`origin/main`): the version must be higher there by the largest change since then. If an unpushed commit already raised it enough, leave it. Documentation, tests, eval sets and CI alone need no new version.
+  - Before pushing run `python3 tests/check_version.py --base origin/main`. CI runs the same check, and when every job passes on main it tags `vX.Y.Z` and publishes a GitHub release with the `CHANGELOG.md` entry.

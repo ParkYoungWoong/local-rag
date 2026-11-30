@@ -485,6 +485,17 @@ def install_folder_checks(base):
           and not kit.foreign_folder(KIT) and not kit.foreign_folder(base / "missing"))
 
 
+def version_checks():
+    changelog = KIT / "CHANGELOG.md"
+    top = re.search(r"^## (\S+) - ", changelog.read_text(encoding="utf-8"), re.M) if changelog.is_file() else None
+    compared = [kit.is_newer("3.10.0", "3.9.1"), kit.is_newer("3.1.0", "3.1.0"), kit.is_newer("2.9.9", "3.0.0"),
+                kit.is_newer("main", "3.1.0")]
+    check(tr("45. Version: X.Y.Z, the same as the top of CHANGELOG.md and the installed copy; versions compare as numbers"),
+          kit.version_key(rag.TOOL_VERSION) is not None and top is not None and top.group(1) == rag.TOOL_VERSION
+          and kit.program_version(KIT) == rag.TOOL_VERSION and compared == [True, False, False, None],
+          f"{rag.TOOL_VERSION} {top and top.group(1)} {compared}")
+
+
 def _load_error(loaders, name, data):
     try:
         loaders.load(name, data)
@@ -540,6 +551,7 @@ def main():
         pure_checks(base)
         library_checks(base)
         install_folder_checks(base)
+        version_checks()
     finally:
         shutil.rmtree(base, ignore_errors=True)
     failed = RESULTS.count(False)

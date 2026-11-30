@@ -74,7 +74,7 @@ local-rag install [--yes] [--recommended] [--plan] [--json] [--home 폴더] [--h
                   [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
                   [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
                   [--openai-base-url URL] [--openai-key-env 이름]
-local-rag update [--yes] [--branch main]
+local-rag update [--yes] [--branch main] [--force]
 local-rag uninstall [--yes]
 local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
 local-rag mcp-config [앱] [--write]
@@ -88,7 +88,7 @@ local-rag copy-to <폴더> [--with-indexes]
 | 명령 | 하는 일 |
 | --- | --- |
 | `install` | 터미널에서 `--yes` 없이 실행하면 질문(언어, 문서 언어, 추천이 붙은 모델, 스킬 폴더, 자동 승인 규칙, MCP 앱)을 하고 계획을 보여 준 뒤 확인을 받고 설치. 터미널이 아니거나(AI 도구) `--plan`이면 계획만, `--json`은 JSON으로. `--yes`면 설치. 주지 않은 옵션은 지금 설치의 값을 유지하거나 기본값을 쓰고, `--recommended`면 이 PC에 맞춘 추천값을 씀 |
-| `update` | 최신 버전을 받아 같은 설정으로 덮어 설치(`--here`로 쓰는 git 클론은 `git pull --ff-only`) |
+| `update` | 설치된 버전과 최신 버전(`3.0.0 -> 3.1.0`)을 보여 주고, 최신 버전을 받아 같은 설정으로 덮어 설치(`--here`로 쓰는 git 클론은 `git pull --ff-only`). 최신 버전이 이미 설치돼 있으면 아무것도 하지 않고, `--force`면 다시 설치 |
 | `uninstall` | PATH, `LOCAL_RAG_HOME`, 실행 파일, 스킬, MCP 등록을 지움. Ollama, 모델, 컬렉션이 든 설치 폴더, 자동 승인 규칙은 남김 |
 | `recommend` | CPU, 메모리, GPU, 디스크, Ollama 버전을 보고 문서 언어에 맞는 모델을 대안, 대략적인 권장 사양과 함께 추천 |
 | `mcp-config` | Claude Desktop, Cursor, VS Code, Gemini CLI, Codex, Claude Code에 넣을 MCP 서버 설정을 보여 줌. `--write`면 직접 넣음 |
@@ -110,6 +110,10 @@ local-rag copy-to <폴더> [--with-indexes]
 실행 파일은 설치 전에 열어 둔 AI 도구가 옛 PATH를 그대로 쓰는 문제 때문에 둡니다. 설치한 SKILL.md 끝에도 이 PC의 `local-rag` 전체 경로를 적어, 이름으로 못 찾으면 AI가 전체 경로로 실행하게 합니다.
 
 바꾸기 전 파일은 설치 폴더의 `backup/`에 남깁니다.
+
+## 버전
+
+local-rag는 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다. 고친 것은 마지막 숫자, 기존 사용법을 그대로 두고 기능을 더한 것은 가운데 숫자, 사용자나 스크립트가 기대던 것(명령, 옵션, `--json` 필드, 설정, 다시 만들어야 하는 컬렉션)이 달라지면 첫 숫자를 올립니다. 설치된 버전은 `local-rag --version`과 `local-rag check`의 첫 줄에 나옵니다. 버전마다 바뀐 내용은 [CHANGELOG.md](../CHANGELOG.md)와 [릴리스 페이지](https://github.com/ParkYoungWoong/local-rag/releases)에 있습니다.
 
 ## 예전 키트 인계
 

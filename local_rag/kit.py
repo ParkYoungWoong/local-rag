@@ -110,8 +110,8 @@ DOWNLOADS = {
 # What install copies into the install folder (everything else there, such as .venv, config.json, indexes and
 # backup, is kept). offline/ is copied only partly: the small wheels, not installers or models.
 PROGRAM_ITEMS = ("local_rag", "bin", "skill", "locales", "eval", "tests", "docs", "models.json", "config.default.json",
-                 "README.md", "README.ko.md", "LICENSE", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "install.sh",
-                 "install.ps1", "offline/wheels", "offline/README.md")
+                 "README.md", "README.ko.md", "CHANGELOG.md", "LICENSE", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
+                 "install.sh", "install.ps1", "offline/wheels", "offline/README.md")
 # Not carried in an offline bundle (each PC makes its own)
 COPY_SKIP = {".venv", "python", "python-download.tar.gz", "__pycache__", ".git", "backup", "config.json", "progress.html",
              ".jobs"}
@@ -1841,6 +1841,44 @@ def download(url, target, label=None):
     return target
 
 
+def version_in(text):
+    """The TOOL_VERSION written in the text of local_rag/cli.py, or None."""
+    match = re.search(r'^TOOL_VERSION = "([^"]+)"', text or "", re.M)
+    return match.group(1) if match else None
+
+
+def program_version(folder):
+    """The version of the local-rag copy in a folder, or None."""
+    try:
+        return version_in((Path(folder) / "local_rag" / "cli.py").read_text(encoding="utf-8"))
+    except OSError:
+        return None
+
+
+def version_key(version):
+    """(3, 10, 0) for "3.10.0", so versions compare as numbers; None when it is not X.Y.Z."""
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version or "")
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def is_newer(latest, current):
+    """True when latest is a higher version than current, False when not, None when either is unknown."""
+    latest_key, current_key = version_key(latest), version_key(current)
+    if latest_key is None or current_key is None:
+        return None
+    return latest_key > current_key
+
+
+def latest_version(repo, branch):
+    """The version on GitHub (local_rag/cli.py of the branch), or None when it cannot be read (offline, proxy)."""
+    url = f"https://raw.githubusercontent.com/{repo}/{branch}/local_rag/cli.py"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            return version_in(response.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+
+
 def remote_size(url):
     try:
         with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as response:
@@ -2401,7 +2439,8 @@ def install_healthy():
 
 
 def command_check(_args=None):
-    say(tr("local-rag check ({os}, {machine}, Python {python})", os=current_os(), machine=platform.machine(),
+    say(tr("local-rag {version} check ({os}, {machine}, Python {python})",
+           version=program_version(KIT) or program_version(SOURCE) or "?", os=current_os(), machine=platform.machine(),
            python=python_machine()))
     app = find_ollama_app()
     if app and not ollama_running():
@@ -3317,14 +3356,27 @@ def command_update(args):
     """Install the latest local-rag over this install, keeping the settings, models and collections."""
     repo = (load_json(CONFIG_FILE) or {}).get("repo") or "ParkYoungWoong/local-rag"
     branch = args.branch or "main"
+    current = program_version(KIT)
     if (KIT / ".git").is_dir():
         if not args.yes:
             say(tr("Update plan: `git pull --ff-only` in {path}, then install again with the current settings.", path=KIT))
             say(tr("To proceed, run the same command with --yes."))
             return 0
         subprocess.run(["git", "-C", str(KIT), "pull", "--ff-only"], check=True)
+        pulled = program_version(KIT)
+        if pulled and pulled != current:
+            say(tr("Update: local-rag {current} -> {latest}", current=current or "?", latest=pulled))
         return subprocess.call([sys.executable, str(KIT / "local_rag" / "cli.py"), "install", "--yes", "--here"])
     url = f"https://github.com/{repo}/archive/refs/heads/{branch}.zip"
+    # Only the default branch is compared: another branch is installed even with the same version number.
+    compare = not args.force and not args.branch
+    latest = latest_version(repo, branch)
+    if compare and is_newer(latest, current) is False:
+        say(tr("The latest version is already installed: local-rag {version}. Nothing to update (--force installs it "
+               "again).", version=current))
+        return 0
+    if latest and latest != current:
+        say(tr("Update: local-rag {current} -> {latest}", current=current or "?", latest=latest))
     if not args.yes:
         say(tr("Update plan: download {url}, then install it into {path} with the current settings (models and "
                "collections stay).", url=url, path=KIT))
@@ -3339,6 +3391,13 @@ def command_update(args):
         sources = [path for path in Path(folder).iterdir() if (path / "local_rag" / "cli.py").is_file()]
         if not sources:
             raise KitError(tr("The download does not look like local-rag: {url}", url=url))
+        downloaded = program_version(sources[0])
+        if latest is None and compare and is_newer(downloaded, current) is False:
+            say(tr("The latest version is already installed: local-rag {version}. Nothing to update (--force installs "
+                   "it again).", version=current))
+            return 0
+        if latest is None and downloaded and downloaded != current:
+            say(tr("Update: local-rag {current} -> {latest}", current=current or "?", latest=downloaded))
         command = [sys.executable, str(sources[0] / "local_rag" / "cli.py"), "install", "--yes", "--home", str(KIT)]
         if args.no_browser:
             command.append("--no-browser")
@@ -3452,6 +3511,7 @@ def build_parser():
     update = commands.add_parser("update", help=tr("install the latest local-rag, keeping settings and collections"))
     update.add_argument("--yes", "-y", action="store_true")
     update.add_argument("--branch")
+    update.add_argument("--force", action="store_true")
     update.add_argument("--no-browser", action="store_true")
     default_os = "windows," + current_os() if current_os() != "windows" else "windows"
     prepare = commands.add_parser("prepare")
