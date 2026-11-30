@@ -30,7 +30,7 @@ download() {
     fi
 }
 
-# 1. Source folder: this script's folder when it sits in a copy of local-rag, otherwise a fresh download.
+# 1. Source folder: this script's folder when it sits in a copy of local-rag (otherwise downloaded in step 3).
 SOURCE=""
 case "$0" in
     */*) HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) ;;
@@ -41,20 +41,6 @@ if [ -n "$HERE" ] && [ -f "$HERE/local_rag/cli.py" ]; then
 elif [ -f "./local_rag/cli.py" ] && [ -f "./install.sh" ]; then
     SOURCE=$(pwd)
 fi
-WORK=""
-cleanup() { if [ -n "$WORK" ]; then rm -rf "$WORK"; fi; }
-trap cleanup EXIT INT TERM
-if [ -z "$SOURCE" ]; then
-    command -v unzip >/dev/null 2>&1 || fail "unzip is needed (for example: sudo apt install unzip)"
-    WORK=$(mktemp -d 2>/dev/null || mktemp -d -t local-rag)
-    say "Downloading local-rag ($REPO@$BRANCH)"
-    download "https://github.com/$REPO/archive/refs/heads/$BRANCH.zip" "$WORK/local-rag.zip" \
-        || fail "could not download https://github.com/$REPO (check the network or proxy settings)"
-    unzip -q "$WORK/local-rag.zip" -d "$WORK"
-    SOURCE=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-    [ -f "$SOURCE/local_rag/cli.py" ] || fail "the download does not look like local-rag"
-fi
-
 # 2. Python: one that can load SQLite extensions (sqlite-vec needs it).
 usable() {
     "$1" -c 'import sys, sqlite3
@@ -87,8 +73,8 @@ if [ -z "$PYTHON" ]; then
     esac
     ASSET="cpython-$PBS_VERSION+$PBS_TAG-$ARCH-$PLATFORM-install_only.tar.gz"
     mkdir -p "$INSTALL_HOME"
-    CARRIED="$SOURCE/offline/python/$ASSET"
-    if [ -f "$CARRIED" ]; then
+    CARRIED="${SOURCE:-/nonexistent}/offline/python/$ASSET"
+    if [ -n "$SOURCE" ] && [ -f "$CARRIED" ]; then
         say "Using the portable Python from the offline bundle"
         ARCHIVE="$CARRIED"
     else
@@ -104,7 +90,22 @@ if [ -z "$PYTHON" ]; then
     usable "$PYTHON" || fail "the portable Python cannot load SQLite extensions on this PC"
 fi
 
-# 3. Run the installer. Attach the terminal when there is one, so questions work even under `curl | sh`.
+# 3. Download local-rag when this script was not run from a copy. Python unpacks it: macOS unzip garbles
+#    non-ASCII file names (the Korean evaluation set).
+WORK=""
+cleanup() { if [ -n "$WORK" ]; then rm -rf "$WORK"; fi; }
+trap cleanup EXIT INT TERM
+if [ -z "$SOURCE" ]; then
+    WORK=$(mktemp -d 2>/dev/null || mktemp -d -t local-rag)
+    say "Downloading local-rag ($REPO@$BRANCH)"
+    download "https://github.com/$REPO/archive/refs/heads/$BRANCH.zip" "$WORK/local-rag.zip" \
+        || fail "could not download https://github.com/$REPO (check the network or proxy settings)"
+    "$PYTHON" -m zipfile -e "$WORK/local-rag.zip" "$WORK" </dev/null || fail "could not unpack the download"
+    SOURCE=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+    [ -f "$SOURCE/local_rag/cli.py" ] || fail "the download does not look like local-rag"
+fi
+
+# 4. Run the installer. Attach the terminal when there is one, so questions work even under `curl | sh`.
 export LOCAL_RAG_HOME="$INSTALL_HOME"
 # How to run this again (the plan prints it as the next command).
 if [ -n "$WORK" ]; then

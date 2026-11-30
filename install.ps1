@@ -35,7 +35,7 @@ function Get-LocalRagSetup {
     $PbsTag = if ($env:LOCAL_RAG_PYTHON_TAG) { $env:LOCAL_RAG_PYTHON_TAG } else { '20261124' }
     $PbsVersion = if ($env:LOCAL_RAG_PYTHON_VERSION) { $env:LOCAL_RAG_PYTHON_VERSION } else { '3.13.18' }
 
-    # 1. Source folder: this script's folder when it sits in a copy of local-rag, otherwise a fresh download.
+    # 1. Source folder: this script's folder when it sits in a copy of local-rag (otherwise downloaded in step 3).
     $Source = $null
     $Work = $null
     if ($PSCommandPath -and (Test-Path (Join-Path (Split-Path -Parent $PSCommandPath) 'local_rag\cli.py'))) {
@@ -44,21 +44,6 @@ function Get-LocalRagSetup {
         $Source = (Get-Location).Path
     }
     try {
-        if (-not $Source) {
-            $Work = Join-Path ([IO.Path]::GetTempPath()) ('local-rag-' + [Guid]::NewGuid().ToString('N'))
-            New-Item -ItemType Directory -Path $Work | Out-Null
-            $Zip = Join-Path $Work 'local-rag.zip'
-            Write-Host "[local-rag] Downloading local-rag ($Repo@$Branch)"
-            try {
-                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $Zip
-            } catch {
-                throw "could not download https://github.com/$Repo ($($_.Exception.Message)). Check the network or proxy settings."
-            }
-            Expand-Archive -Path $Zip -DestinationPath $Work -Force
-            $Source = (Get-ChildItem -Path $Work -Directory | Select-Object -First 1).FullName
-            if (-not (Test-Path (Join-Path $Source 'local_rag\cli.py'))) { throw 'the download does not look like local-rag' }
-        }
-
         # 2. Python: 64-bit x64 (sqlite-vec ships x64 Windows files only; x64 Python also runs on ARM PCs).
         # Only single quotes inside: Windows PowerShell 5.1 drops embedded double quotes from native arguments.
         $Check = 'import sys, sqlite3, sysconfig; assert sys.version_info >= (3, 10); assert sysconfig.get_platform().endswith(''amd64''); c = sqlite3.connect('':memory:''); c.enable_load_extension(True); print(''ok'')'
@@ -76,8 +61,8 @@ function Get-LocalRagSetup {
         if (-not $Python) {
             $Asset = "cpython-$PbsVersion+$PbsTag-x86_64-pc-windows-msvc-install_only.tar.gz"
             New-Item -ItemType Directory -Force -Path $InstallHome | Out-Null
-            $Carried = Join-Path $Source "offline\python\$Asset"
-            if (Test-Path $Carried) {
+            $Carried = if ($Source) { Join-Path $Source "offline\python\$Asset" } else { $null }
+            if ($Carried -and (Test-Path $Carried)) {
                 Write-Host '[local-rag] Using the portable Python from the offline bundle'
                 $Archive = $Carried
             } else {
@@ -91,12 +76,35 @@ function Get-LocalRagSetup {
             }
             $Target = Join-Path $InstallHome 'python'
             if (Test-Path $Target) { Remove-Item -Recurse -Force $Target }
-            & tar.exe -xzf $Archive -C $InstallHome
+            & tar.exe -xzf $Archive -C $InstallHome | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'could not unpack the portable Python (tar.exe failed)' }
             if ($Archive -ne $Carried) { Remove-Item -Force $Archive }
             $Python = Join-Path $Target 'python.exe'
             if (-not (Test-LocalRagPython $Python $Check)) { throw 'the portable Python cannot load SQLite extensions on this PC' }
         }
+
+        # 3. Download local-rag when this script was not run from a copy.
+        if (-not $Source) {
+            $Work = Join-Path ([IO.Path]::GetTempPath()) ('local-rag-' + [Guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $Work | Out-Null
+            $Zip = Join-Path $Work 'local-rag.zip'
+            Write-Host "[local-rag] Downloading local-rag ($Repo@$Branch)"
+            try {
+                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $Zip
+            } catch {
+                throw "could not download https://github.com/$Repo ($($_.Exception.Message)). Check the network or proxy settings."
+            }
+            # Python unpacks it: it keeps the UTF-8 file names (Korean evaluation set) on every Windows version.
+            $Previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            & $Python -m zipfile -e $Zip $Work | Out-Null
+            $Unpacked = $LASTEXITCODE
+            $ErrorActionPreference = $Previous
+            if ($Unpacked -ne 0) { throw 'could not unpack the download' }
+            $Source = (Get-ChildItem -Path $Work -Directory | Select-Object -First 1).FullName
+            if (-not (Test-Path (Join-Path $Source 'local_rag\cli.py'))) { throw 'the download does not look like local-rag' }
+        }
+
 
         return [pscustomobject]@{ Python = $Python; Source = $Source; Work = $Work; Home = $InstallHome; Repo = $Repo; Branch = $Branch }
     } catch {
@@ -105,7 +113,7 @@ function Get-LocalRagSetup {
     }
 }
 
-# 3. Run the installer with the same options. The Python process writes straight to this console, so questions work.
+# 4. Run the installer with the same options. The Python process writes straight to this console, so questions work.
 $LocalRagExit = 1
 try {
     $Setup = Get-LocalRagSetup
