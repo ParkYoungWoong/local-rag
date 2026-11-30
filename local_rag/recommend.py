@@ -201,12 +201,20 @@ def quality(entry, docs):
     return sum(values) / len(values) if values else None
 
 
+# Measured quality closer than this is a tie: the bundled sets have 40 questions, one question is worth about 0.025.
+QUALITY_TIE = 0.03
+
+
 def recommend(env, docs="multilingual", allow=None, count=3):
     """Pick models for this PC.
 
     docs: "ko", "en" or "multilingual" (the language of the documents to index).
     allow: optional set of model names to choose from (for license or company rules).
     Returns a list of {"name", "reason", "entry"} with the recommended model first.
+
+    Rule: keep the models of the tiers this PC runs comfortably. On a PC that can run large models the extra size
+    costs little, so the best measured model wins. Otherwise every model within QUALITY_TIE of the best counts as
+    equally good and the smallest one wins (faster indexing, less memory and disk).
     """
     entries, default = catalog()
     top = capability(env)
@@ -229,27 +237,36 @@ def recommend(env, docs="multilingual", allow=None, count=3):
         fitting = [entry for entry in usable if entry["name"] == default] or usable[:1]
     if not fitting:
         return []
+    measured = [entry for entry in fitting if quality(entry, docs) is not None]
+    best = max((quality(entry, docs) for entry in measured), default=None)
+    strong = top in ("large", "xlarge")
 
-    def score(entry):
+    def key(entry):
         value = quality(entry, docs)
-        # Unmeasured models rank after measured ones. Among similar quality (within 0.01), prefer the smaller model.
-        return (value is not None, round(value or 0, 2), -(entry.get("size_mb") or 0))
+        if value is None:
+            return (0, 0, 0)
+        tied = best is not None and best - value <= QUALITY_TIE
+        if strong:
+            return (2, value, -(entry.get("size_mb") or 0))
+        return (2 if tied else 1, -(entry.get("size_mb") or 0) if tied else value, value)
 
-    ranked = sorted(fitting, key=score, reverse=True)
-    picks = [ranked[0]]
-    for entry in ranked[1:]:
-        if len(picks) >= count:
-            break
-        picks.append(entry)
+    ranked = sorted(fitting, key=key, reverse=True)
     results = []
-    for index, entry in enumerate(picks):
+    for index, entry in enumerate(ranked[:count]):
         value = quality(entry, docs)
-        measured = tr("measured quality {score:.2f}", score=value) if value is not None else tr("not measured yet")
+        shown = tr("measured quality {score:.2f}", score=value) if value is not None else tr("not measured yet")
         if index == 0:
-            reason = tr("best fit for this PC ({tier} tier or lighter), {measured}", tier=tier_label(top), measured=measured)
+            if strong:
+                why = tr("the best measured quality; this PC runs larger models comfortably")
+            elif best is not None and value is not None and best - value <= QUALITY_TIE and value < best:
+                why = tr("as good as the best within measurement noise, and smaller and faster")
+            else:
+                why = tr("the best measured quality among models this PC runs comfortably")
+            reason = tr("{why} ({measured}, {tier} tier)", why=why, measured=shown,
+                        tier=tier_label(entry.get("tier", "standard")))
         else:
             reason = tr("alternative, {tier} tier, {measured}", tier=tier_label(entry.get("tier", "standard")),
-                        measured=measured)
+                        measured=shown)
         results.append({"name": entry["name"], "reason": reason, "entry": entry})
     return results
 

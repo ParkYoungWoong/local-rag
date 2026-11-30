@@ -108,11 +108,11 @@ def catalog(lang=None):
     return merged
 
 
-def tr(text, **values):
-    translated = catalog().get(text, text) if language() != "en" else text
+def tr(message, /, **values):
+    translated = catalog().get(message, message) if language() != "en" else message
     if not values:
         return translated
     try:
         return translated.format(**values)
     except (KeyError, IndexError, ValueError):
-        return text.format(**values)
+        return message.format(**values)

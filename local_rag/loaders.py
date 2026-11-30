@@ -43,11 +43,8 @@ def is_markdown_like(suffix):
 
 
 def pdf_available():
-    try:
-        import pypdf  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    import importlib.util
+    return importlib.util.find_spec("pypdf") is not None
 
 
 def load(path, data=None):

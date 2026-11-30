@@ -39,8 +39,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "bu
 JUNK_DIRS = {".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", "$RECYCLE.BIN", "System Volume Information"}
 JUNK_FILES = {".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db", "icon\r"}
 SECRET_SUFFIXES = (".pem", ".key", ".pfx", ".p12")
-DEFAULT_EXTENSIONS = {".md", ".markdown", ".txt"}
-MAX_FILE_SIZE = 1024 * 1024
+MAX_FILE_SIZE = 1024 * 1024  # text and markdown; document formats use loaders.max_bytes
 MAX_CHUNK_SIZE = 1000
 EMBED_BATCH_SIZE = 16
 # Only the self-test changes the limit, with RAG_AUTO_REFRESH_LIMIT (so slow PCs get the same results).
@@ -57,6 +56,10 @@ NAME_BASE_LIMIT = 40
 
 sys.path.insert(0, str(HERE))
 import joblock  # noqa: E402
+import loaders  # noqa: E402
+
+# Formats indexed by default: text, markdown, Office, Hangul .hwpx, HTML and PDF (see loaders.py).
+DEFAULT_EXTENSIONS = set(loaders.SUPPORTED_SUFFIXES)
 from i18n import tr  # noqa: E402
 
 
@@ -505,8 +508,8 @@ def discover_files(root, extensions, excludes, patterns=None):
             skip(extension, tr("cannot open (path length, etc.)"))
             protected.add(key)
             continue
-        if stat.st_size > MAX_FILE_SIZE:
-            skip(extension, tr("over 1MB"))
+        if stat.st_size > loaders.max_bytes(extension):
+            skip(extension, tr("over 1MB") if extension in loaders.TEXT_SUFFIXES else tr("over 50MB"))
             continue
         if key in records:
             skip(extension, tr("same name in a different Unicode form"))
@@ -517,17 +520,29 @@ def discover_files(root, extensions, excludes, patterns=None):
 
 def load_text(root, record):
     """Read a file and fill in its text and hash. If it cannot be read, return (reason, protected)."""
+    suffix = Path(record["path"]).suffix.lower()
+    limit = loaders.max_bytes(suffix)
     try:
         with open(os_path(Path(root) / record["actual"]), "rb") as file:
-            data = file.read(MAX_FILE_SIZE + 1)
+            data = file.read(limit + 1)
     except PermissionError:
         return tr("no permission"), True
     except FileNotFoundError:
         return tr("disappeared"), False
     except OSError:
         return tr("cannot open (path length, etc.)"), True
-    if len(data) > MAX_FILE_SIZE:
-        return tr("over 1MB"), False
+    if len(data) > limit:
+        return (tr("over 1MB") if suffix in loaders.TEXT_SUFFIXES else tr("over 50MB")), False
+    if suffix in loaders.DOCUMENT_SUFFIXES:
+        try:
+            record["text"] = loaders.load(record["path"], data)
+        except loaders.LoadError as error:
+            return tr("cannot read the document: {reason}", reason=error), False
+        except Exception as error:  # a damaged file must not stop the whole collection
+            return tr("cannot read the document: {reason}", reason=f"{type(error).__name__}: {error}"), False
+        record["size"] = len(data)
+        record["sha256"] = hashlib.sha256(data).hexdigest()
+        return None, False
     if b"\0" in data[:8192]:
         return tr("binary file"), False
     try:
@@ -586,7 +601,7 @@ def split_long(text):
 
 def document_chunks(text, relative):
     """Split Markdown by headings (#, ##, ###) and other text by paragraphs. A # inside a code block is not a heading."""
-    markdown = Path(relative).suffix.lower() in {".md", ".markdown"}
+    markdown = loaders.is_markdown_like(Path(relative).suffix)
     sections, titles, lines = [], [], []
     fence = None
     for line in text.splitlines():
@@ -1287,37 +1302,34 @@ def ollama_model_names(config):
         return None
 
 
-def command_models(args, config):
+def command_models(args, _config=None):
+    """Model list and recommendations come from the installer, so they also work before installing."""
+    sys.path.insert(0, str(HERE))
+    import kit
     if args.add:
-        sys.path.insert(0, str(HERE))
-        import kit
         return kit.main(["add-model", args.add] + (["--default"] if args.default else []))
-    catalog = model_catalog()
-    installed = ollama_model_names(config)
-    used = {}
-    for name, metadata, _, _ in list_collections():
-        used.setdefault(metadata.get("model", ""), []).append(name)
-    items = []
-    for item in catalog.get("models", []):
-        items.append({**{key: item.get(key) for key in ("name", "label", "maker", "country", "license", "size_mb", "note")},
-                      "default": item["name"] == config["embed_model"],
-                      "installed": None if installed is None else item["name"] in installed,
-                      "collections": used.get(item["name"], [])})
+    if args.recommend:
+        return kit.main(["recommend"] + (["--json"] if args.json else []))
+    return kit.main(["models"] + (["--json"] if args.json else []))
+
+
+def command_eval(args):
+    import evaluate
+    sets = split_values(args.set) or ["ko", "en"]
+    if args.models in ("catalog", "all"):
+        models = [item["name"] for item in model_catalog().get("models", [])]
+    elif args.models:
+        models = [normalize_model(item) for item in split_values([args.models])]
+    else:
+        models = [load_config()["embed_model"]]
+    print(tr("Evaluating {models} on {sets}. Each model indexes the set into a temporary folder; your collections are "
+             "not touched.", models=", ".join(models), sets=", ".join(sets)), flush=True)
+    results = evaluate.run(sets, models, limit=args.k)
     if args.json:
-        print(json.dumps({"default": config["embed_model"], "models": items}, ensure_ascii=False, indent=2))
-        return 0
-    if installed is None:
-        print(tr("Ollama did not respond, so could not check which models are downloaded."))
-    for item in items:
-        state = tr("downloaded") if item["installed"] else tr("not downloaded") if item["installed"] is False else tr("not checked")
-        mark = tr(" (default)") if item["default"] else ""
-        users = tr(" | used by collections: {names}", names=", ".join(item["collections"])) if item["collections"] else ""
-        print(tr("{name}{mark} | {label} | {maker}({country}) | {license} | about {size_mb}MB | {state}{users}\n    {note}",
-                 name=item["name"], mark=mark, label=item["label"], maker=item["maker"], country=item["country"],
-                 license=item["license"], size_mb=item["size_mb"], state=state, users=users, note=item["note"]))
-    print("\n" + tr("New collections use the default model. To use another model, run `local-rag index <folder> --model <model>`. "
-                    "To download a model, run `local-rag models --add <model>` (add --default to make it the default)."))
-    return 0
+        print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
+    if args.save:
+        Path(args.save).write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return 0 if all("error" not in item for item in results) else 1
 
 
 def command_remove(args):
@@ -1393,9 +1405,30 @@ def build_parser():
     models.add_argument("--add", metavar=tr("MODEL"),
                         help=tr("download a model (uses the offline bundle file if there is one)"))
     models.add_argument("--default", action="store_true", help=tr("with --add, make it the default model"))
+    models.add_argument("--recommend", action="store_true", help=tr("recommend a model for this PC"))
     models.add_argument("--json", action="store_true")
 
     commands.add_parser("check", parents=[common], help=tr("check the installation on this PC"))
+
+    evaluate = commands.add_parser("eval", parents=[common], help=tr("measure how well embedding models find documents"))
+    evaluate.add_argument("--set", action="append",
+                          help=tr("evaluation set: ko, en, or a folder with docs/ and questions.json (default: ko and en)"))
+    evaluate.add_argument("--models", help=tr("models separated by commas, or 'catalog' for every listed model "
+                                              "(default: the default model)"))
+    evaluate.add_argument("-k", type=int, default=5)
+    evaluate.add_argument("--json", action="store_true")
+    evaluate.add_argument("--save", help=tr("also write the results to this JSON file"))
+
+    commands.add_parser("mcp", parents=[common], help=tr("run the MCP server over stdio (for MCP apps)"))
+    for name, text in (("install", tr("install or update local-rag on this PC (see `local-rag install --help`)")),
+                       ("uninstall", tr("remove local-rag from this PC")),
+                       ("update", tr("install the latest local-rag, keeping settings and collections")),
+                       ("recommend", tr("recommend an embedding model for this PC")),
+                       ("mcp-config", tr("show or write the MCP server entry for an app")),
+                       ("prepare", tr("download offline bundle files")),
+                       ("pack", tr("prepare an offline bundle on an external drive")),
+                       ("copy-to", tr("copy the install folder"))):
+        commands.add_parser(name, help=text, add_help=False)
     return parser
 
 
@@ -1466,9 +1499,14 @@ def run_command(args):
             return 0
         if args.command == "check":
             return command_check(args)
-        config = load_config()
         if args.command == "models":
-            return command_models(args, config)
+            return command_models(args)
+        if args.command == "eval":
+            return command_eval(args)
+        if args.command == "mcp":
+            import mcp
+            return mcp.serve()
+        config = load_config()
         handlers = {"scan": command_scan, "index": command_index, "search": command_search,
                     "list": command_list, "move": command_move}
         handlers[args.command](args, config)

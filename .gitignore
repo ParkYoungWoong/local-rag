@@ -1,16 +1,20 @@
+# Made on each PC by the installer
 .venv/
+python/
+python-download.tar.gz
 indexes/
-evals/
 backup/
-__pycache__/
 config.json
+.jobs/
+progress.html
+progress.html.tmp
+# Offline bundle downloads (the small wheels stay in the repository)
 offline/ollama/
 offline/python/
 offline/models/
 offline/MANIFEST.json
 *.part
+__pycache__/
+*.pyc
 ._*
 .DS_Store
-progress.html
-progress.html.tmp
-.jobs/

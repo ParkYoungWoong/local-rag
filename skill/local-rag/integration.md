@@ -1,88 +1,87 @@
-# 로컬 RAG를 프로젝트와 예제에 적용하기
+# Adding local-rag to projects and examples
 
-`local-rag` 스킬이 "이 프로젝트에 적용해 줘", "local-rag를 활용하는 예제를 만들어 줘" 같은 요청을 받았을 때 따르는 절차입니다.
-로컬 RAG 자체(`rag` 명령, 색인, 모델)는 이 PC에 한 번만 설치되어 있고, 프로젝트에는 사용법을 적은 지침이나 스킬만 넣습니다.
-지침과 스킬은 GitHub Copilot, Claude Code, Codex 등 여러 AI 도구가 함께 읽는 위치에 넣습니다.
+The procedure the `local-rag` skill follows for requests such as "apply local RAG to this project" or "make an example that uses local-rag".
+local-rag itself (the `local-rag` command, indexes, models) is installed once per PC; a project only gets instructions or skills that describe how to use it.
+Put them where several AI tools read them (GitHub Copilot, Claude Code, Codex, Gemini CLI, Cursor).
+Write the instructions in the language of the project (the language its README or existing instructions use).
 
-## 먼저 확인
+## First
 
-- `rag list`가 실행되는지 확인하세요. 실행되지 않으면 SKILL.md의 공통 규칙대로 안내하고 멈추세요.
-- 다음은 프로젝트에 넣지 마세요: `rag.py`나 색인(`.db`) 복사본, Ollama나 sqlite-vec를 직접 부르는 코드, 이 PC의 절대 경로가 박힌 설정.
+- Check that `local-rag list` runs. If it does not, follow the common rules in SKILL.md and stop.
+- Never put these into a project: copies of local-rag's code or indexes (`.db`), code that calls Ollama or sqlite-vec directly, or settings with this PC's absolute paths.
 
-## 프로젝트에 적용
+## Apply to a project
 
-1. 문서 폴더를 찾으세요. 작업 폴더에서 `docs`, `문서`, `wiki`, `규정`, `매뉴얼`처럼 `.md`, `.txt` 파일이 모인 폴더를 찾고, 소스 코드, 빌드 결과, 의존성 폴더는 빼세요.
-   - 후보가 여럿이면 폴더와 파일 수를 표로 보여 주고 고르게 하세요.
-   - 후보가 없으면 어떤 문서를 RAG로 만들지 물어보세요. `.docx`, `.pdf`는 마크다운으로 바꿔야 한다고 알리세요.
-2. 고른 폴더마다 SKILL.md의 '폴더를 RAG로 만들기' 절차로 컬렉션을 만드세요. 이미 같은 폴더의 컬렉션이 있으면 갱신만 하세요. 이름은 제안 이름('프로젝트-폴더-해시')을 쓰세요.
-   - 프로젝트의 지침 파일이나 스킬에 컬렉션 이름이 이미 적혀 있으면(팀원이 먼저 적용한 경우), 제안 이름 대신 그 이름을 `--name`으로 쓰세요. 그래야 모든 PC에서 같은 지침이 그대로 동작합니다.
-3. 프로젝트 지침에 사용법을 넣으세요. 적용해 달라는 요청이 곧 확인이므로 따로 묻지 말고 넣은 뒤 무엇을 넣었는지 알리세요.
-   - 작업 폴더 맨 위의 `AGENTS.md`에 넣으세요(없으면 만드세요). GitHub Copilot, Codex, Cursor 등이 이 파일을 읽습니다.
-   - Claude Code는 `CLAUDE.md`만 읽습니다. `CLAUDE.md`가 있으면 같은 묶음을 거기에도 넣으세요(이미 `@AGENTS.md`를 불러오는 줄이 있으면 넣지 않음). 없으면 `@AGENTS.md` 한 줄만 쓴 `CLAUDE.md`를 만드세요.
-   - 같은 표시(`local-rag:start`)가 이미 있으면 그 사이만 바꾸고, 없으면 파일 맨 끝에 빈 줄 하나를 두고 붙이세요. 기존 목록이나 절 중간에 끼워 넣지 마세요.
+1. Find the document folders. Look in the open folder for folders such as `docs`, `wiki`, `manual`, `policies`, `문서`, `규정` that hold documents (`.md`, `.txt`, `.docx`, `.pptx`, `.xlsx`, `.hwpx`, `.html`, `.pdf`), and leave out source code, build output and dependency folders.
+   - If there are several candidates, show the folders and file counts in a table and let the user choose.
+   - If there are none, ask which documents to use.
+2. For each chosen folder, create a collection with job 1 of SKILL.md. If a collection for the same folder exists, only refresh it. Use the suggested name ('project-folder-hash').
+   - If the project's instruction file or a skill already names a collection (a teammate applied it first), use that name with `--name` instead of the suggestion, so the same instructions work on every PC.
+3. Put the usage into the project instructions. The request is the confirmation: add it without asking, then say what you added.
+   - Add it to `AGENTS.md` at the top of the open folder (create it if missing). GitHub Copilot, Codex, Cursor and others read this file.
+   - Claude Code reads only `CLAUDE.md`. If `CLAUDE.md` exists, add the same block there too (skip it when it already imports `@AGENTS.md`). If it does not exist, create a `CLAUDE.md` with the single line `@AGENTS.md`.
+   - If the marker (`local-rag:start`) is already there, replace only what is between the markers (this also updates blocks that still say `rag search` from the older kit); otherwise append it at the end of the file after one empty line. Never insert it in the middle of an existing list or section.
 
    ```markdown
    <!-- local-rag:start -->
-   ## 문서 검색(local-rag)
+   ## Document search (local-rag)
 
-   - `docs` 폴더의 내용을 묻는 질문은 파일을 직접 열기 전에 `local-rag` 스킬로 `my-project-docs-3f9a` 컬렉션을 먼저 검색해서 답해(`rag search "<질문>" --name my-project-docs-3f9a`).
-   - 답 끝에 출처(컬렉션, 파일, 제목, 수정일)를 붙여.
-   - 이 PC에서 `rag` 명령을 쓸 수 없으면 폴더의 파일을 직접 찾아 답하고, 로컬 RAG가 설치되지 않았다고 알려.
+   - For questions about the content of the `docs` folder, search the `my-project-docs-3f9a` collection with the `local-rag` skill before opening files (`local-rag search "<question>" --name my-project-docs-3f9a`).
+   - End answers with the sources (collection, file, section, modified date).
+   - If the `local-rag` command is not available on this PC, find the answer in the folder's files directly and say that local-rag is not installed.
    <!-- local-rag:end -->
    ```
 
-   폴더 이름(`docs`)과 컬렉션 이름(`my-project-docs-3f9a`)은 실제 값으로 바꾸세요. 컬렉션이 여럿이면 폴더마다 한 줄씩 쓰세요.
-4. 문서에 있는 질문 하나로 `rag search`를 실행해서 검색되는 것을 보여 주세요.
-5. 끝나면 다음을 짧게 알리세요.
-   - 지침은 새 대화부터 적용된다는 것
-   - 지침 파일과 문서는 저장소에 올려도 되지만 색인은 PC마다 만든다는 것. 팀원은 자기 PC에 로컬 RAG를 설치하고 이 프로젝트에서 "/local-rag 이 프로젝트에 적용해 줘"라고 하면 같은 이름의 컬렉션이 만들어집니다.
+   Replace the folder (`docs`) and collection (`my-project-docs-3f9a`) with the real values; write one line per folder when there are several collections.
+4. Run `local-rag search` with a question the documents answer, and show that it finds it.
+5. Tell the user briefly:
+   - The instructions apply from a new chat.
+   - The instruction files and documents can go into the repository, but indexes are made on each PC. Teammates install local-rag on their PC and ask "/local-rag apply local RAG to this project" in this project, which creates a collection with the same name.
 
-## 활용 예제 만들기
+## Build an example
 
-1. 예제 폴더는 키트 폴더(로컬 RAG를 설치한 폴더) 밖에 만드세요. 위치를 정하지 않았으면 지금 연 작업 폴더에 만드세요.
-2. 문서를 준비하세요. 사용자가 문서를 주면 그것을 쓰고, 주제만 주면 그 주제로 `docs` 폴더에 짧은 마크다운 문서 3~5개를 만드세요. 문서마다 제목과 소제목을 달고, 숫자나 기준처럼 검색으로 확인할 수 있는 내용을 넣으세요.
-3. 아래 패턴 중 요청에 맞는 것을 고르세요. 모르겠으면 A로 하세요.
-4. `README.md`에 예제가 하는 일, 컬렉션 이름, 시험 질문 3개(문서에 있는 질문 2개, 없는 질문 1개)를 쓰세요.
-5. '프로젝트에 적용'의 2~4단계로 컬렉션과 지침을 만들고, 시험 질문으로 확인한 결과를 보여 주세요.
+1. Create the example folder outside the local-rag install folder. If no location was given, use the open folder.
+2. Prepare documents. Use the user's documents if they gave some; if they gave only a topic, write 3 to 5 short markdown documents about it in a `docs` folder, each with a title and subheadings and checkable facts (numbers, rules, deadlines).
+3. Pick the pattern below that fits the request; when unsure, use A.
+4. Write a `README.md` with what the example does, the collection name, and three test questions (two the documents answer, one they do not).
+5. Create the collection and instructions with steps 2 to 4 of "Apply to a project" and show the results of the test questions.
 
-## 패턴
+## Patterns
 
-### A. 지침만 넣기
+### A. Instructions only
 
-가장 쉬운 방법입니다. 위 '프로젝트에 적용'의 지침 묶음만 넣으면, 문서 질문을 받을 때 AI가 `local-rag` 스킬로 찾아 답합니다.
+The easiest way. With only the instruction block above, the AI searches with the `local-rag` skill when it gets questions about the documents.
 
-### B. 프로젝트 스킬
+### B. A project skill
 
-팀 FAQ 답변, 규정 확인처럼 정해진 업무를 문서 근거로 처리하게 할 때 씁니다. `.agents/skills/<스킬 이름>/SKILL.md`로 만드세요(GitHub Copilot, Codex 등이 읽음). 프로젝트에 `.claude` 폴더나 `CLAUDE.md`가 있으면 같은 파일을 `.claude/skills/<스킬 이름>/SKILL.md`에도 넣으세요(Claude Code용). 프로젝트가 이미 `.github/skills`를 쓰고 있으면 그 폴더에 넣어도 됩니다.
+For fixed tasks answered from documents, such as team FAQ answers or policy checks. Create `.agents/skills/<skill name>/SKILL.md` (read by GitHub Copilot, Codex and others). If the project has a `.claude` folder or a `CLAUDE.md`, put the same file in `.claude/skills/<skill name>/SKILL.md` too (for Claude Code). If the project already uses `.github/skills`, that folder works as well.
 
 ```markdown
 ---
 name: team-faq
-description: "팀 FAQ 문서를 근거로 질문에 답합니다. 사용자가 팀 규정, 절차, 담당자를 물을 때 사용하세요."
+description: "Answers questions from the team FAQ documents. Use when someone asks about team rules, procedures or who is in charge."
 ---
 
-# 팀 FAQ 답변
+# Team FAQ answers
 
-1. `rag search "<질문>" --name <컬렉션> -k 5`로 찾으세요. 명령은 `rag`라는 이름으로, 파이프 없이 실행하세요.
-2. 출력된 조각만 근거로 답하고, 없으면 "문서에서 찾지 못했습니다"라고 답하세요.
-3. 답 끝에 출처(파일, 제목, 수정일)를 붙이세요.
-4. `rag` 명령을 쓸 수 없으면 `docs` 폴더의 파일을 직접 찾아 답하고, 로컬 RAG가 설치되지 않았다고 알리세요.
+1. Search with `local-rag search "<question>" --name <collection> -k 5`. Run the command as `local-rag`, without pipes.
+2. Answer only from the returned chunks; if there is nothing, say it is not in the documents.
+3. End the answer with the sources (file, section, modified date).
+4. If the `local-rag` command is not available, find the answer in the `docs` folder directly and say that local-rag is not installed.
 ```
 
-### C. 스크립트에서 검색 결과 쓰기
+### C. Use the search results from a script
 
-다른 프로그램이 검색 결과를 쓸 때는 `--json`을 붙인 출력을 읽습니다.
-스크립트에서는 PATH의 `rag` 대신 설치 때 등록한 `RAG_HOME`의 Python으로 `rag.py`를 직접 실행하세요. Windows의 `rag.cmd`는 프로그램에서 부르기 까다롭기 때문입니다. `RAG_HOME`이 비어 있으면(설치 뒤 다시 시작하지 않은 창) `~/.agents/skills/local-rag/SKILL.md`의 '키트 폴더:' 줄에 적힌 폴더를 쓰세요.
-출력이 깨지지 않게 `PYTHONIOENCODING=utf-8`을 함께 넘기세요.
+Programs read the output of `--json`. In scripts, run local-rag's Python with `local_rag/cli.py` from the install folder (`LOCAL_RAG_HOME`, default `~/.local-rag`) instead of the `local-rag` launcher: Windows `.cmd` files are awkward to call from programs. Pass `PYTHONIOENCODING=utf-8` so the output is not garbled.
 
 ```json
 {
-  "question": "출장 일비는 얼마야?",
-  "notices": ["[docs] 자동 갱신: 0개 파일"],
+  "question": "How much is the daily travel allowance?",
+  "notices": ["[docs] auto refresh: 0 files"],
   "results": [
-    {"rank": 1, "similarity": 0.7581, "collection": "docs", "path": "출장 규정.md",
-     "file": "C:\\Users\\me\\project\\docs\\출장 규정.md", "title": "출장 규정 > 일비",
-     "modified": "2026-11-17 20:46:59", "text": "국내 출장 일비는 하루 3만 원입니다."}
+    {"rank": 1, "similarity": 0.7581, "collection": "docs", "path": "travel-policy.md",
+     "file": "C:\\Users\\me\\project\\docs\\travel-policy.md", "title": "Travel policy > Daily allowance",
+     "modified": "2026-11-17 20:46:59", "text": "The daily allowance for domestic trips is 30,000 won."}
   ]
 }
 ```
@@ -94,11 +93,11 @@ import json, os, subprocess
 from pathlib import Path
 
 
-def rag_search(question, name, k=5):
-    home = Path(os.environ["RAG_HOME"])
+def local_rag_search(question, name, k=5):
+    home = Path(os.environ.get("LOCAL_RAG_HOME") or Path.home() / ".local-rag")
     python = home / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
     result = subprocess.run(
-        [str(python), str(home / "rag.py"), "search", question, "--name", name, "-k", str(k), "--json"],
+        [str(python), str(home / "local_rag" / "cli.py"), "search", question, "--name", name, "-k", str(k), "--json"],
         capture_output=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
     if result.returncode != 0:
@@ -110,12 +109,13 @@ Node.js:
 
 ```js
 const { execFileSync } = require('node:child_process')
+const os = require('node:os')
 const path = require('node:path')
 
-function ragSearch(question, name, k = 5) {
-  const home = process.env.RAG_HOME
+function localRagSearch(question, name, k = 5) {
+  const home = process.env.LOCAL_RAG_HOME || path.join(os.homedir(), '.local-rag')
   const python = path.join(home, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python')
-  const output = execFileSync(python, [path.join(home, 'rag.py'), 'search', question, '--name', name, '-k', String(k), '--json'], {
+  const output = execFileSync(python, [path.join(home, 'local_rag', 'cli.py'), 'search', question, '--name', name, '-k', String(k), '--json'], {
     encoding: 'utf8',
     env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
   })
@@ -123,8 +123,12 @@ function ragSearch(question, name, k = 5) {
 }
 ```
 
-## 지킬 것
+### D. Apps without a terminal (MCP)
 
-- 컬렉션 이름은 `rag scan`의 "제안 이름"을 쓰세요. '프로젝트-폴더-해시' 모양이라 다른 프로젝트의 같은 이름 폴더와 겹치지 않습니다.
-- 검색 결과는 AI 대화로 전달되므로, AI 서비스에 보내면 안 되는 문서는 컬렉션으로 만들지 마세요.
-- 예제나 프로젝트의 README에는 사람이 할 일을 "AI에게 이렇게 요청하세요" 형태로 쓰고, 터미널 명령을 직접 입력하라고 쓰지 마세요.
+Apps that cannot run shell commands, such as Claude Desktop, can use local-rag through its MCP server (read-only tools `search` and `list_collections`). `local-rag mcp-config` shows the entry for each app, and `local-rag mcp-config <app> --write` adds it.
+
+## Keep in mind
+
+- Use the suggested name from `local-rag scan` for collections; the 'project-folder-hash' shape keeps folders with the same name in other projects apart.
+- Search results go into the AI conversation, so do not index documents that must not be sent to the AI service.
+- In example and project READMEs, write what people do as "ask your AI tool ...", not as terminal commands to type.

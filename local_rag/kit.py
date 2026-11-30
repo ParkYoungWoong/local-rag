@@ -36,7 +36,10 @@ if str(Path(__file__).resolve().parent) not in sys.path:
 from i18n import tr  # noqa: E402
 
 
-KIT = Path(__file__).resolve().parent.parent
+# The copy of local-rag this process runs from: a download, a clone, or the install folder itself.
+SOURCE = Path(__file__).resolve().parent.parent
+# The install folder. install copies the program here and use_home() points every path below to it.
+KIT = SOURCE
 OFFLINE = KIT / "offline"
 SKILL_SOURCE = KIT / "skill" / "local-rag"
 CONFIG_FILE = KIT / "config.json"
@@ -51,7 +54,11 @@ OLD_DEFAULT_MODELS = {"qwen3-embedding:0.6b"}
 MIN_OLLAMA = {"embeddinggemma:300m": (0, 11, 10)}
 PROGRESS_PAGE = KIT / "progress.html"
 SQLITE_VEC_VERSION = "0.1.9"
-PYTHON_WINDOWS_VERSION = "3.14.10"
+PYPDF_VERSION = "7.2.0"
+# Portable Python (python-build-standalone) used when a PC has no suitable Python. install.sh and install.ps1 use the
+# same release, and an offline bundle carries it (tests check that the three places agree).
+PORTABLE_PYTHON_TAG = "20261124"
+PORTABLE_PYTHON_VERSION = "3.13.18"
 IS_WINDOWS = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 BLOCK_START = "# >>> local-rag >>>"
@@ -74,17 +81,37 @@ OLD_APPROVE_RULES = [
 CLAUDE_RULES = ["Bash(local-rag search:*)", "Bash(local-rag list:*)", "Bash(local-rag scan:*)", "Bash(local-rag check:*)",
                 "Bash(local-rag models)", "Bash(local-rag models --recommend:*)"]
 OLD_CLAUDE_RULES = ["Bash(rag search:*)", "Bash(rag list:*)", "Bash(rag scan:*)", "Bash(rag check:*)", "Bash(rag models)"]
+
+
+def portable_python_asset(platform_name):
+    return f"cpython-{PORTABLE_PYTHON_VERSION}+{PORTABLE_PYTHON_TAG}-{platform_name}-install_only.tar.gz"
+
+
+def portable_python_download(platform_name):
+    asset = portable_python_asset(platform_name)
+    return (f"python/{asset}",
+            f"https://github.com/astral-sh/python-build-standalone/releases/download/{PORTABLE_PYTHON_TAG}/{asset}")
+
+
 DOWNLOADS = {
     "windows": [
         ("ollama/windows/OllamaSetup.exe", "https://ollama.com/download/OllamaSetup.exe"),
-        (f"python/windows/python-{PYTHON_WINDOWS_VERSION}-amd64.exe",
-         f"https://www.python.org/ftp/python/{PYTHON_WINDOWS_VERSION}/python-{PYTHON_WINDOWS_VERSION}-amd64.exe"),
+        portable_python_download("x86_64-pc-windows-msvc"),
     ],
     "mac": [
         ("ollama/mac/Ollama-darwin.zip", "https://ollama.com/download/Ollama-darwin.zip"),
+        portable_python_download("aarch64-apple-darwin"),
+        portable_python_download("x86_64-apple-darwin"),
     ],
-    "linux": [],
+    "linux": [
+        portable_python_download("x86_64-unknown-linux-gnu"),
+    ],
 }
+# What install copies into the install folder (everything else there, such as .venv, config.json, indexes and
+# backup, is kept). offline/ is copied only partly: the small wheels, not installers or models.
+PROGRAM_ITEMS = ("local_rag", "bin", "skill", "locales", "eval", "tests", "docs", "models.json", "config.default.json",
+                 "README.md", "README.ko.md", "LICENSE", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "install.sh",
+                 "install.ps1", "offline/wheels", "offline/README.md")
 # Not carried in an offline bundle (each PC makes its own)
 COPY_SKIP = {".venv", "__pycache__", ".git", "backup", "config.json", "progress.html", ".jobs"}
 JUNK_NAMES = {".ds_store", "thumbs.db", "desktop.ini"}
@@ -93,9 +120,9 @@ PROGRESS = None  # progress page (only while installing or preparing an offline 
 
 def install_step_labels():
     """Step names of the install progress page, in the current language."""
-    return [tr("Virtual environment and sqlite-vec"), "Ollama", tr("Embedding model"),
+    return [tr("Program files"), tr("Virtual environment and sqlite-vec"), "Ollama", tr("Embedding model"),
             tr("config.json and speed test"), tr("Register the local-rag command"), tr("AI tool skills"),
-            tr("Auto-approve rules"), tr("Indexes from the previous install folder"), tr("Self-test")]
+            tr("Auto-approve rules"), tr("MCP apps"), tr("Older kit and previous indexes"), tr("Self-test")]
 
 
 class KitError(Exception):
@@ -166,7 +193,72 @@ def home():
     return Path.home()
 
 
-def venv_python(kit=KIT):
+def default_home():
+    """The install folder: LOCAL_RAG_HOME, or ~/.local-rag."""
+    value = os.environ.get("LOCAL_RAG_HOME")
+    return Path(os.path.expandvars(value)).expanduser().absolute() if value else home() / ".local-rag"
+
+
+def use_home(path):
+    """Point every install folder path to path. OFFLINE, SKILL_SOURCE and MODELS_FILE keep pointing to SOURCE:
+    the program and offline files are read from where this process runs until they are copied."""
+    global KIT, CONFIG_FILE, INDEX_DIR, BACKUP_DIR, PROGRESS_PAGE
+    KIT = Path(path)
+    CONFIG_FILE = KIT / "config.json"
+    INDEX_DIR = KIT / "indexes"
+    BACKUP_DIR = KIT / "backup"
+    PROGRESS_PAGE = KIT / "progress.html"
+
+
+def program_files_state(destination=None):
+    """'here' when this process already runs from the install folder, 'current' when the installed program is the same
+    as this copy, otherwise 'copy'."""
+    destination = KIT if destination is None else Path(destination)
+    if same_folder(destination, SOURCE):
+        return "here"
+    for item in PROGRAM_ITEMS:
+        source = SOURCE / item
+        target = destination / item
+        if not source.exists():
+            continue
+        files = [source] if source.is_file() else [path for path in source.rglob("*")
+                                                   if path.is_file() and "__pycache__" not in path.parts]
+        for path in files:
+            other = target / path.relative_to(source) if source.is_dir() else target
+            if not other.is_file() or other.stat().st_size != path.stat().st_size or other.read_bytes() != path.read_bytes():
+                return "copy"
+    return "current"
+
+
+def copy_program(destination):
+    """Copy the program into the install folder, replacing the previous version's program files only."""
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for item in PROGRAM_ITEMS:
+        source = SOURCE / item
+        target = destination / item
+        if not source.exists():
+            continue
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "._*"))
+            copied += sum(1 for path in target.rglob("*") if path.is_file())
+        else:
+            shutil.copy2(source, target)
+            copied += 1
+    for name in ("local-rag", "local-rag.cmd"):
+        path = destination / "bin" / name
+        if path.exists() and not IS_WINDOWS:
+            path.chmod(path.stat().st_mode | 0o111)
+    return copied
+
+def venv_python(kit=None):
+    kit = KIT if kit is None else kit
     return kit / ".venv" / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
 
 
@@ -280,8 +372,9 @@ def windows_drive(path_text):
     return text[:2].lower() if len(text) > 1 and text[1] == ":" else ""
 
 
-def location_problems(kit=KIT):
+def location_problems(kit=None):
     """Things about the install folder location that may cause trouble."""
+    kit = KIT if kit is None else kit
     problems = []
     lowered = str(kit).lower()
     if any(marker in lowered for marker in SYNC_MARKERS):
@@ -351,8 +444,9 @@ def python_problem(executable=None):
     return None
 
 
-def venv_state(kit=KIT):
+def venv_state(kit=None):
     """The sqlite-vec version when the virtual environment works, otherwise None."""
+    kit = KIT if kit is None else kit
     python = venv_python(kit)
     if not python.exists():
         return None
@@ -384,6 +478,18 @@ def offline_wheel():
         if not is_junk(path.name) and wheel_tag_matches(path.name, current_os(), python_machine()):
             return path
     return None
+
+
+def install_pypdf(python, env):
+    """pypdf lets local-rag read PDF files. Optional: without it, PDF files are skipped with a reason."""
+    wheels = sorted((OFFLINE / "wheels").glob(f"pypdf-{PYPDF_VERSION}-*.whl")) if (OFFLINE / "wheels").is_dir() else []
+    command = ([python, "-m", "pip", "install", "--no-index", "--no-deps", str(wheels[0])] if wheels else
+               [python, "-m", "pip", "install", f"pypdf=={PYPDF_VERSION}"])
+    result = subprocess.run(command, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        say("  " + tr("pypdf could not be installed, so PDF files will be skipped (other formats work)."))
+        return False
+    return True
 
 
 def base_python():
@@ -423,6 +529,7 @@ def make_venv():
     if not version:
         raise KitError(tr("sqlite-vec was installed but could not be loaded. A security policy may block extension "
                           "files (.dll, .dylib). Check with your IT department."))
+    install_pypdf(python, env)
     return version
 
 
@@ -812,8 +919,9 @@ def ensure_model(model):
     return tr("downloaded from the internet")
 
 
-def collection_models(index_dir=INDEX_DIR):
+def collection_models(index_dir=None):
     """The model each collection was made with."""
+    index_dir = INDEX_DIR if index_dir is None else index_dir
     found = {}
     for path in sorted(Path(index_dir).glob("*.db")) if Path(index_dir).is_dir() else []:
         if path.name.startswith("."):
@@ -903,8 +1011,8 @@ def shell_quote(text):
 
 
 def shell_block(kit):
-    return (f"{BLOCK_START}\nexport RAG_HOME={shell_quote(str(kit))}\n"
-            f"export PATH=\"$RAG_HOME/bin:$PATH\"\n{BLOCK_END}\n")
+    return (f"{BLOCK_START}\nexport LOCAL_RAG_HOME={shell_quote(str(kit))}\n"
+            f"export PATH=\"$LOCAL_RAG_HOME/bin:$PATH\"\n{BLOCK_END}\n")
 
 
 def text_with_block(text, block):
@@ -959,26 +1067,32 @@ def set_windows_environment(kit, remove_only=False):
             raw, kind = "", winreg.REG_EXPAND_SZ
         if kind not in (winreg.REG_SZ, winreg.REG_EXPAND_SZ):
             kind = winreg.REG_EXPAND_SZ
-        try:
-            old_home = winreg.QueryValueEx(key, "RAG_HOME")[0]
-        except FileNotFoundError:
-            old_home = ""
-        remove = [old_home.rstrip("\\") + "\\bin"] if old_home else []
+        remove = []
+        # LOCAL_RAG_HOME is this library's; RAG_HOME belonged to the older github-copilot-local-rag kit, which this
+        # install takes over (its bin folder leaves Path and the variable is deleted).
+        for name in ("LOCAL_RAG_HOME", "RAG_HOME"):
+            try:
+                old_home = winreg.QueryValueEx(key, name)[0]
+            except FileNotFoundError:
+                old_home = ""
+            if old_home:
+                remove.append(old_home.rstrip("\\") + "\\bin")
         value = windows_path_value(raw, "" if remove_only else bin_dir, remove + ([bin_dir] if remove_only else []),
                                    os.path.expandvars)
         if value != raw:
             winreg.SetValueEx(key, "Path", 0, kind, value)
-        if remove_only:
+        for name in ("RAG_HOME", "LOCAL_RAG_HOME") if remove_only else ("RAG_HOME",):
             try:
-                winreg.DeleteValue(key, "RAG_HOME")
+                winreg.DeleteValue(key, name)
             except FileNotFoundError:
                 pass
-        else:
-            winreg.SetValueEx(key, "RAG_HOME", 0, winreg.REG_SZ, str(kit))
+        if not remove_only:
+            winreg.SetValueEx(key, "LOCAL_RAG_HOME", 0, winreg.REG_SZ, str(kit))
     broadcast_environment_change()
 
 
-def path_configured(kit=KIT):
+def path_configured(kit=None):
+    kit = KIT if kit is None else kit
     if IS_WINDOWS:
         raw = windows_registry_value("Path") or ""
         bin_dir = str(kit / "bin").rstrip("\\").lower()
@@ -990,10 +1104,11 @@ def path_configured(kit=KIT):
         return False
 
 
-def configure_path(kit=KIT, remove_only=False):
+def configure_path(kit=None, remove_only=False):
+    kit = KIT if kit is None else kit
     if IS_WINDOWS:
         set_windows_environment(kit, remove_only)
-        return tr("user environment variables Path, RAG_HOME")
+        return tr("user environment variables Path, LOCAL_RAG_HOME")
     rc = shell_rc_file()
     text = rc.read_text(encoding="utf-8") if rc.exists() else ""
     new_text = text_with_block(text, "" if remove_only else shell_block(kit))
@@ -1017,18 +1132,28 @@ def configure_path(kit=KIT, remove_only=False):
 # ~/.copilot/skills: GitHub Copilot (VS Code, Copilot CLI)
 # The label of the shared folder is translated when shown (see skill_homes).
 SKILL_HOMES = ((".agents", "shared"), (".claude", "Claude Code"), (".copilot", "GitHub Copilot"))
+# --agents names for each skill folder
+AGENT_FOLDERS = {"agents": ".agents", "claude": ".claude", "copilot": ".copilot"}
 # Fixed text: it is written into the installed SKILL.md, which the skill and tests refer to.
-MACHINE_HEADING = "## 이 PC의 rag 실행 파일"
+MACHINE_HEADING = "## local-rag on this PC"
+
+
+def chosen_agents():
+    """Skill folders chosen at install (config.json "agents"); all of them when not chosen."""
+    value = (load_json(CONFIG_FILE) or {}).get("agents")
+    return [name for name in AGENT_FOLDERS if not value or name in value]
 
 
 def skill_homes():
-    """SKILL_HOMES with labels in the current language."""
-    return [(folder, tr("shared (Copilot, Codex, Gemini, etc.)") if folder == ".agents" else label)
-            for folder, label in SKILL_HOMES]
+    """SKILL_HOMES (only the chosen ones) with labels in the current language."""
+    folders = {AGENT_FOLDERS[name] for name in chosen_agents()}
+    return [(folder, tr("shared (Codex, GitHub Copilot, Gemini CLI, etc.)") if folder == ".agents" else label)
+            for folder, label in SKILL_HOMES if folder in folders]
 
 
-def skill_targets():
-    return [home() / folder / "skills" / "local-rag" for folder, _ in SKILL_HOMES]
+def skill_targets(every=False):
+    folders = [folder for folder, _ in SKILL_HOMES] if every else [folder for folder, _ in skill_homes()]
+    return [home() / folder / "skills" / "local-rag" for folder in folders]
 
 
 def skill_target():
@@ -1039,7 +1164,8 @@ def skill_files():
     return sorted(path for path in SKILL_SOURCE.rglob("*") if path.is_file() and not is_junk(path.name))
 
 
-def launcher(kit=KIT):
+def launcher(kit=None):
+    kit = KIT if kit is None else kit
     return kit / "bin" / ("local-rag.cmd" if IS_WINDOWS else "local-rag")
 
 
@@ -1048,27 +1174,30 @@ def git_bash_path(path):
     return "/" + text[0].lower() + text[2:] if len(text) > 1 and text[1] == ":" else text
 
 
-def machine_section(kit=KIT):
+def machine_section(kit=None):
     """A section for this PC appended to the installed SKILL.md, with the full path to use when local-rag is not on PATH.
 
     Not translated on purpose: it is the same in every language so the installed skill stays up to date when the
     language changes, its install folder line is read back by installed_kit_paths, and the skill and tests refer to it.
     """
+    kit = KIT if kit is None else kit
     if IS_WINDOWS:
         ways = [f'- PowerShell: `& "{launcher(kit)}" list`',
-                f'- 명령 프롬프트(cmd): `"{launcher(kit)}" list`',
+                f'- Command Prompt (cmd): `"{launcher(kit)}" list`',
                 f'- Git Bash: `"{git_bash_path(kit / "bin" / COMMAND)}" list`']
     else:
         ways = [f'- `"{launcher(kit)}" list`']
     return (f"\n{MACHINE_HEADING}\n\n"
-            "설치 도우미가 이 PC에 맞춰 붙인 절입니다.\n"
-            "`rag`를 찾지 못한다는 오류(`command not found`, `인식되지 않습니다`, `is not recognized`)가 나면, "
-            "사용자에게 다시 시작하라고 하기 전에 아래처럼 전체 경로로 같은 명령을 실행하세요. `list` 자리에 원래 실행하려던 내용을 그대로 씁니다.\n\n"
+            "Added by the installer for this PC.\n"
+            "If `local-rag` is not found (`command not found`, `is not recognized`, or the same error in another "
+            "language), run the same command with the full path below before asking the user to restart anything. "
+            "Put what you wanted to run in place of `list`.\n\n"
             + "\n".join(ways) + "\n\n"
-            f"키트 폴더: `{kit}`\n")
+            f"Install folder: `{kit}`\n")
 
 
-def skill_content(source, kit=KIT):
+def skill_content(source, kit=None):
+    kit = KIT if kit is None else kit
     data = source.read_bytes()
     if source.relative_to(SKILL_SOURCE).as_posix() == "SKILL.md":
         text = data.decode("utf-8").rstrip("\n") + "\n" + machine_section(kit)
@@ -1125,8 +1254,9 @@ def state_text(state):
     return labels.get(state, state)
 
 
-def target_state(target, kit=KIT):
+def target_state(target, kit=None):
     """'current', 'missing', 'outdated' or 'link'."""
+    kit = KIT if kit is None else kit
     canonical = skill_targets()[0]
     if same_skill_folder(target):
         return target_state(canonical, kit)
@@ -1153,12 +1283,13 @@ def skill_installed_state():
 def installed_kit_paths():
     """Install folders written in the installed skills (to find out whether it was installed from another folder before)."""
     found = []
-    for target in skill_targets():
+    for target in skill_targets(every=True):
         try:
             text = (target / "SKILL.md").read_text(encoding="utf-8")
         except OSError:
             continue
-        match = re.search(r"^키트 폴더: `(.+)`$", text, re.M)
+        # "키트 폴더" is how the older github-copilot-local-rag kit wrote it.
+        match = re.search(r"^(?:Install folder|키트 폴더): `(.+)`$", text, re.M)
         if match and match.group(1) not in found:
             found.append(match.group(1))
     return found
@@ -1201,7 +1332,7 @@ def install_skill():
 
 def remove_skills():
     removed = []
-    for (folder, _), target in zip(SKILL_HOMES, skill_targets()):
+    for (folder, _), target in zip(SKILL_HOMES, skill_targets(every=True)):
         if same_skill_folder(target):
             continue
         if is_link(target):
@@ -1264,14 +1395,16 @@ def kit_alias():
     return Path(os.environ.get("LOCALAPPDATA", str(home() / "AppData" / "Local"))) / ALIAS_NAME
 
 
-def needs_alias(kit=KIT):
+def needs_alias(kit=None):
     """Batch files are read in the console code page, so when an AI tool switches the console to UTF-8 (65001),
     a Korean path written in CP949 is not found. So when the install folder path has non-ASCII characters,
     the launcher only names the English-named junction."""
+    kit = KIT if kit is None else kit
     return IS_WINDOWS and not str(kit).isascii()
 
 
-def alias_ok(kit=KIT):
+def alias_ok(kit=None):
+    kit = KIT if kit is None else kit
     alias = kit_alias()
     try:
         return is_link(alias) and os.path.samefile(alias, kit)
@@ -1279,7 +1412,8 @@ def alias_ok(kit=KIT):
         return False
 
 
-def make_alias(kit=KIT):
+def make_alias(kit=None):
+    kit = KIT if kit is None else kit
     alias = kit_alias()
     if alias_ok(kit):
         return True
@@ -1291,7 +1425,8 @@ def make_alias(kit=KIT):
     return result.returncode == 0 and alias_ok(kit)
 
 
-def shim_text(kit=KIT):
+def shim_text(kit=None):
+    kit = KIT if kit is None else kit
     if IS_WINDOWS:
         target = f"%LOCALAPPDATA%\\{ALIAS_NAME}\\bin\\{COMMAND}.cmd" if needs_alias(kit) else str(launcher(kit))
         return (f"@echo off\r\nrem {SHIM_MARK}: runs bin\\{COMMAND}.cmd of the local-rag install folder.\r\n"
@@ -1299,8 +1434,9 @@ def shim_text(kit=KIT):
     return f"#!/bin/sh\n# {SHIM_MARK}: runs bin/{COMMAND} of the local-rag install folder.\nexec {shell_quote(str(launcher(kit)))} \"$@\"\n"
 
 
-def shim_bytes(kit=KIT):
+def shim_bytes(kit=None):
     """Batch files are read in the console code page, so write in that encoding. None when a character cannot be written."""
+    kit = KIT if kit is None else kit
     text = shim_text(kit)
     if not IS_WINDOWS:
         return text.encode("utf-8")
@@ -1314,14 +1450,16 @@ def shim_bytes(kit=KIT):
         return None
 
 
-def bash_shim_bytes(kit=KIT):
+def bash_shim_bytes(kit=None):
     """Git Bash on Windows (the shell Claude Code and others use) cannot run local-rag.cmd by name alone,
     so a launcher without an extension is added too."""
+    kit = KIT if kit is None else kit
     return (f"#!/bin/sh\n# {SHIM_MARK}: runs bin/{COMMAND} of the local-rag install folder (Git Bash).\n"
             f"exec {shell_quote(git_bash_path(kit / 'bin' / COMMAND))} \"$@\"\n").encode("utf-8")
 
 
-def bash_shim_ok(folder, kit=KIT):
+def bash_shim_ok(folder, kit=None):
+    kit = KIT if kit is None else kit
     path = folder / COMMAND
     return not IS_WINDOWS or (path.exists() and (not is_our_shim(path) or path.read_bytes() == bash_shim_bytes(kit)))
 
@@ -1333,7 +1471,8 @@ def is_our_shim(path):
         return False
 
 
-def shim_state(kit=KIT):
+def shim_state(kit=None):
+    kit = KIT if kit is None else kit
     path = shim_file()
     if path is None:
         return "no-folder", None
@@ -1345,7 +1484,8 @@ def shim_state(kit=KIT):
     return ("current" if current else "outdated"), path
 
 
-def install_shim(kit=KIT):
+def install_shim(kit=None):
+    kit = KIT if kit is None else kit
     state, path = shim_state(kit)
     if state in ("no-folder", "other-file"):
         return None
@@ -1620,6 +1760,15 @@ def ensure_wheels(targets):
               "linux": [("linux", "x86_64"), ("linux", "aarch64")]}
     missing = [(os_name, machine) for target in targets for os_name, machine in wanted[target]
                if not any(wheel_tag_matches(name, os_name, machine) for name in have)]
+    if not any(name.startswith(f"pypdf-{PYPDF_VERSION}-") for name in have):
+        with urllib.request.urlopen(f"https://pypi.org/pypi/pypdf/{PYPDF_VERSION}/json", timeout=30) as response:
+            for item in json.loads(response.read().decode("utf-8"))["urls"]:
+                if item["filename"].endswith(".whl"):
+                    path = download(item["url"], folder / item["filename"])
+                    if file_sha256(path) != item["digests"]["sha256"]:
+                        path.unlink()
+                        raise KitError(tr("The downloaded file has a different hash: {file}", file=item["filename"]))
+        have = [path.name for path in folder.glob("*.whl") if not is_junk(path.name)]
     if not missing:
         return have
     with urllib.request.urlopen(f"https://pypi.org/pypi/sqlite-vec/{SQLITE_VEC_VERSION}/json", timeout=30) as response:
@@ -1687,7 +1836,7 @@ def gather_offline(targets, models):
     save_json(OFFLINE / "MANIFEST.json", {
         "prepared_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "targets": targets, "models": offline_models(), "default_model": models[0], "sqlite_vec": SQLITE_VEC_VERSION,
-        "python_windows": PYTHON_WINDOWS_VERSION, "files": files,
+        "portable_python": f"{PORTABLE_PYTHON_VERSION}+{PORTABLE_PYTHON_TAG}", "files": files,
     })
     return sum(item["size"] for item in files)
 
@@ -1806,15 +1955,15 @@ def carry_guide(destination, targets, total, with_indexes):
         tr("What to do on the internal PC"),
         tr("1. Open the {folder} folder on the external drive in your AI tool (Copilot in VS Code, Claude Code, etc.).",
            folder=destination.name),
-        tr("2. Ask your AI tool to install local-rag. The AI handles everything from copying to the home folder to "
-           "installing without internet."),
+        tr("2. Ask your AI tool to install local-rag, or run install.ps1 (Windows) or install.sh (macOS, Linux) in this "
+           "folder. It installs into the home folder without internet."),
         tr("3. When it is done, check it in any project with '/local-rag show the list'."),
         "",
         tr("What is inside"),
         tr("- local_rag, skill, bin: the local-rag tool and installer"),
-        tr("- offline/wheels: sqlite-vec installer"),
+        tr("- offline/wheels: sqlite-vec and pypdf packages"),
         tr("- offline/ollama: Ollama installer"),
-        tr("- offline/python: Python installer for Windows (used only when the internal PC has no Python)"),
+        tr("- offline/python: portable Python (used only when the internal PC has no suitable Python)"),
         tr("- offline/models: embedding model files"),
         "",
         tr("Even on the internal network, the AI tool must be able to reach its service (GitHub Copilot, etc.). "
@@ -2056,12 +2205,13 @@ def check_items():
     problems = location_problems()
     add(tr("Install folder location"), None if problems else True,
         f"{KIT}" + (f" ({' '.join(problems)})" if problems else ""),
-        tr("Copy it to the home folder and use it there. Ask your AI tool to 'copy local-rag to the home folder and "
-           "install it' ({folder}).", folder=suggested_home_folder()) if problems else "")
+        tr("Install again without --here so local-rag goes to its install folder ({folder}).", folder=default_home())
+        if problems else "")
     version = venv_state()
     problem = None if version else python_problem()
     add("Python", problem is None, f"{sys.version.split()[0]} ({sys.executable})" + (f": {problem}" if problem else ""),
-        tr("Find a suitable Python following 'Finding Python' in AGENTS.md and run again.") if problem else "")
+        tr("Run install.sh (macOS, Linux) or install.ps1 (Windows) again: it finds a suitable Python or downloads a "
+           "portable one.") if problem else "")
     add("sqlite-vec(.venv)", bool(version),
         f"sqlite-vec {version}" if version else tr("No virtual environment, or it does not work on this PC"),
         tr("With the install folder open, ask your AI tool to install local-rag.") if not version else "")
@@ -2115,6 +2265,20 @@ def check_items():
     claude = claude_rules_state()
     add(tr("Claude Code auto-approve rules"), True if claude != "missing" else None, state_text(claude),
         "" if claude != "missing" else rules_fix)
+    config = config or {}
+    for client in config.get("mcp") or []:
+        clients = mcp_module().clients()
+        if client in clients and client != "claude-code":
+            done = mcp_module().registered(client, KIT)
+            add(tr("MCP server in {app}", app=clients[client][0]), done or None, str(clients[client][1]),
+                "" if done else tr("Run `local-rag mcp-config {client} --write`.", client=client))
+    old = old_kit_state()
+    leftovers = [str(path) for path in old["shims"]] + [str(path) for path in old["rules"]]
+    if old["rag_home"]:
+        leftovers.append("RAG_HOME")
+    if leftovers:
+        add(tr("Older github-copilot-local-rag kit"), None, tr("still registered: {items}", items=", ".join(leftovers)),
+            tr("Run `local-rag install --yes` to take it over."))
     for name, source, exists in collection_sources():
         add(tr("Collection {name}", name=name), exists or None,
             source if exists else tr("{folder} (source folder missing)", folder=source),
@@ -2154,9 +2318,366 @@ def command_check(_args=None):
 # Install
 # ---------------------------------------------------------------------------
 
-def install_plan(model=None):
-    """What installing will do (especially what changes PC settings), worked out in advance."""
+# ---------------------------------------------------------------------------
+# The older github-copilot-local-rag kit (local-rag takes it over on install)
+# ---------------------------------------------------------------------------
+
+def settings_without_rules(text, rules):
+    """VS Code settings text without the given auto-approve rules (only where the value is still the one we set).
+    Comments and the user's other rules stay. Returns the text unchanged when it cannot be edited safely."""
+    if not text.strip():
+        return text
+    try:
+        root = skip_space(text, 0)
+        if text[root] != "{":
+            return text
+        members = {key: (key_start, value_start, end) for key, key_start, value_start, end in object_members(text, root)}
+        if APPROVE_KEY not in members or text[members[APPROVE_KEY][1]] != "{":
+            return text
+        wanted = dict(rules)
+        removals = []
+        for key, key_start, value_start, end in object_members(text, members[APPROVE_KEY][1]):
+            if key in wanted and jsonc_loads(text[value_start:end]) == wanted[key]:
+                removals.append((key_start, end))
+        if not removals:
+            return text
+        new_text = text
+        for key_start, end in reversed(removals):
+            after = skip_space(new_text, end) if not new_text.startswith("//", end) else end
+            stop = after + 1 if after < len(new_text) and new_text[after] == "," else end
+            line_start = new_text.rfind("\n", 0, key_start) + 1
+            start = line_start if not new_text[line_start:key_start].strip() else key_start
+            line_end = new_text.find("\n", stop)
+            if line_end != -1 and not new_text[stop:line_end].strip():
+                stop = line_end + 1
+            new_text = new_text[:start] + new_text[stop:]
+        parsed = jsonc_loads(new_text)
+        left = parsed.get(APPROVE_KEY, {}) if isinstance(parsed, dict) else {}
+        if any(left.get(key) == value for key, value in rules):
+            return text
+        return new_text
+    except (ValueError, IndexError):
+        return text
+
+
+def old_rules_files():
+    """Settings files that still hold auto-approve rules of the older kit."""
+    found = []
+    for path in vscode_settings_files():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if settings_without_rules(text, OLD_APPROVE_RULES) != text:
+            found.append(path)
+    path = claude_settings_file()
+    data = load_json(path, {}) if path.exists() else {}
+    allowed = ((data.get("permissions") or {}).get("allow") or []) if isinstance(data, dict) else []
+    if isinstance(allowed, list) and any(rule in allowed for rule in OLD_CLAUDE_RULES):
+        found.append(path)
+    return found
+
+
+def remove_old_rules():
+    changed = []
+    for path in vscode_settings_files():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new_text = settings_without_rules(text, OLD_APPROVE_RULES)
+        if new_text != text:
+            BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, BACKUP_DIR / f"vscode-settings-{timestamp()}.json")
+            path.write_text(new_text, encoding="utf-8")
+            changed.append(str(path))
+    path = claude_settings_file()
+    data = load_json(path, {}) if path.exists() else {}
+    permissions = data.get("permissions") if isinstance(data, dict) else None
+    allowed = permissions.get("allow") if isinstance(permissions, dict) else None
+    if isinstance(allowed, list) and any(rule in allowed for rule in OLD_CLAUDE_RULES):
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, BACKUP_DIR / f"claude-settings-{timestamp()}.json")
+        permissions["allow"] = [rule for rule in allowed if rule not in OLD_CLAUDE_RULES]
+        save_json(path.resolve(), data)
+        changed.append(str(path))
+    return changed
+
+
+def old_shims():
+    folders = []
+    if IS_WINDOWS:
+        folders.append(Path(os.environ.get("LOCALAPPDATA", str(home() / "AppData" / "Local"))) / "Microsoft" / "WindowsApps")
+    else:
+        folders += [home() / ".local" / "bin", home() / "bin"]
+    found = []
+    for folder in folders:
+        for path in (shim_file(folder, OLD_COMMAND), folder / OLD_COMMAND):
+            if path and is_our_shim(path) and path not in found:
+                found.append(path)
+    return found
+
+
+def old_kit_state():
+    """What is left of the older github-copilot-local-rag kit on this PC."""
+    kits = [path for path in previous_kits() if (path / "rag.py").is_file()]
+    old_home = windows_registry_value("RAG_HOME") if IS_WINDOWS else None
+    return {"folders": kits, "shims": old_shims(), "rules": old_rules_files(), "rag_home": bool(old_home)}
+
+
+def take_over_old_kit():
+    """Remove the older kit's `rag` launcher and auto-approve rules. Its PATH entry, RAG_HOME and skill were already
+    replaced by the PATH and skill steps; its folder and indexes stay where they are."""
+    lines = []
+    for path in old_shims():
+        path.unlink()
+        lines.append(tr("removed the old `rag` launcher: {path}", path=path))
+    for path in remove_old_rules():
+        lines.append(tr("removed the old `rag` auto-approve rules: {path}", path=path))
+    return lines
+
+
+def carry_config(kits):
+    """Bring the model choice and measured speeds from a previous install when this install folder has no config yet."""
+    if CONFIG_FILE.exists():
+        return None
+    for kit in kits:
+        old = load_json(Path(kit) / "config.json")
+        if not old:
+            continue
+        keep = {key: old[key] for key in ("ollama_url", "embed_model", "embed_model_chosen", "model_speeds",
+                                         "embed_chunks_per_sec", "num_ctx", "keep_alive") if key in old}
+        base = load_json(DEFAULT_CONFIG_FILE) or {}
+        base.update(keep)
+        save_json(CONFIG_FILE, base)
+        return kit
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Install options: one definition used by the questions (wizard), the flags and the plan for AI tools
+# ---------------------------------------------------------------------------
+
+OPTION_ORDER = ("lang", "docs", "model", "agents", "auto_approve", "mcp")
+DOCS_CHOICES = ("ko", "en", "multilingual")
+
+
+def interactive():
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def split_list(value):
+    return [item.strip() for item in str(value or "").split(",") if item.strip()]
+
+
+def mcp_module():
+    import mcp
+    return mcp
+
+
+def detected_mcp_clients():
+    return [name for name, (_, _, _, found) in mcp_module().clients().items() if found]
+
+
+def resolve_options(args, env):
+    """Every install option as {key: {"value", "source", "recommended", "default", "choices"}}.
+
+    source: "flag" (given on the command line), "kept" (from the existing install), "recommended" (--recommended,
+    or picked in the questions) or "default".
+    """
+    import i18n
+    import recommend
+    config = load_json(CONFIG_FILE) or {}
+    options = {}
+
+    def put(key, flag_value, kept, recommended, default, choices):
+        if flag_value is not None:
+            value, source = flag_value, "flag"
+        elif kept is not None:
+            value, source = kept, "kept"
+        elif args.recommended:
+            value, source = recommended, "recommended"
+        else:
+            value, source = default, "default"
+        options[key] = {"value": value, "source": source, "recommended": recommended, "default": default,
+                        "choices": choices}
+
+    system = i18n.system_language()
+    put("lang", args.lang, config.get("lang"), system, system, list(i18n.SUPPORTED))
+    lang = options["lang"]["value"]
+    docs_guess = "ko" if lang == "ko" else "multilingual"
+    put("docs", args.docs, config.get("docs"), docs_guess, docs_guess, list(DOCS_CHOICES))
+    picks = recommend.recommend(env, options["docs"]["value"])
+    model_flag = normalize_model(args.model) if args.model else None
+    current = install_default_model()
+    kept_model = current if config.get("embed_model") else None
+    put("model", model_flag, kept_model, picks[0]["name"] if picks else current, current,
+        [item["name"] for item in model_catalog()[0]])
+    agents_flag = split_list(args.agents) if args.agents else None
+    put("agents", agents_flag, config.get("agents"), list(AGENT_FOLDERS), list(AGENT_FOLDERS), list(AGENT_FOLDERS))
+    approve_flag = False if args.no_auto_approve else (True if args.auto_approve else None)
+    put("auto_approve", approve_flag, config.get("auto_approve"), True, True, [True, False])
+    clients = mcp_module().clients()
+    mcp_flag = None if args.mcp is None else [] if args.mcp in ("", "none") else split_list(args.mcp)
+    put("mcp", mcp_flag, config.get("mcp"), [name for name in ("claude-desktop",) if clients[name][3]], [], list(clients))
+    for key, valid in (("agents", AGENT_FOLDERS), ("mcp", clients)):
+        unknown = [item for item in options[key]["value"] if item not in valid]
+        if unknown:
+            raise KitError(tr("Unknown value for --{option}: {values}. Choose from: {choices}",
+                              option=key.replace("_", "-"), values=", ".join(unknown), choices=", ".join(valid)))
+    if options["lang"]["value"] not in i18n.SUPPORTED:
+        raise KitError(tr("Unknown language: {value}. Choose from: {choices}", value=options["lang"]["value"],
+                          choices=", ".join(i18n.SUPPORTED)))
+    if options["docs"]["value"] not in DOCS_CHOICES:
+        raise KitError(tr("Unknown value for --docs: {value}. Choose from: {choices}", value=options["docs"]["value"],
+                          choices=", ".join(DOCS_CHOICES)))
+    return options, picks
+
+
+def option_flags(options):
+    """The command line flags that reproduce these option values."""
+    flags = [f"--lang {options['lang']['value']}", f"--docs {options['docs']['value']}",
+             f"--model {options['model']['value']}", "--agents " + ",".join(options["agents"]["value"]),
+             "--auto-approve" if options["auto_approve"]["value"] else "--no-auto-approve",
+             "--mcp " + (",".join(options["mcp"]["value"]) or "none")]
+    return " ".join(flags)
+
+
+def rerun_command(extra):
+    """The command an AI tool or a person runs next to install with the chosen options."""
+    prefix = os.environ.get("LOCAL_RAG_RERUN")
+    if not prefix:
+        if program_files_state() == "here":
+            prefix = f"{COMMAND} install"
+        else:
+            prefix = command_line(sys.executable, SOURCE / "local_rag" / "cli.py", "install")
+    return f"{prefix} {extra}".strip()
+
+
+def ask(question, default, choices=None, multiple=False):
+    """Ask one question in the terminal. Enter keeps the default."""
+    while True:
+        if choices:
+            for number, (value, label) in enumerate(choices, 1):
+                marker = "*" if (value in default if multiple else value == default) else " "
+                say(f"  {marker} {number}) {label}")
+        shown = ",".join(str(item) for item in default) if multiple else default
+        try:
+            answer = input(f"{question} [{shown}]: ").strip()
+        except EOFError:
+            return default
+        if not answer:
+            return default
+        if not choices:
+            return answer
+        values = [value for value, _ in choices]
+        picked = []
+        for part in split_list(answer) if multiple else [answer]:
+            if part.isdigit() and 1 <= int(part) <= len(choices):
+                picked.append(values[int(part) - 1])
+            elif part in values:
+                picked.append(part)
+            elif multiple and part == "none":
+                picked = []
+                break
+            else:
+                picked = None
+                break
+        if picked is not None and (multiple or len(picked) == 1):
+            return picked if multiple else picked[0]
+        say("  " + tr("Please answer with a number or a name from the list."))
+
+
+def ask_yes_no(question, default=True):
+    while True:
+        try:
+            answer = input(f"{question} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
+        except EOFError:
+            return default
+        if not answer:
+            return default
+        if answer in ("y", "yes", "예", "네", "ㅇ"):
+            return True
+        if answer in ("n", "no", "아니요", "아니오", "ㄴ"):
+            return False
+
+
+def wizard(args, env):
+    """Questions in the terminal. Fills args from the answers and returns True to install, False to stop."""
+    import i18n
+    import recommend
+    options, _ = resolve_options(args, env)
+    say(tr("local-rag install. Press Enter to keep the value in brackets."))
+    if args.lang is None:
+        args.lang = ask("Language / 언어", options["lang"]["value"], [("en", "English"), ("ko", "한국어")])
+    i18n.set_language(args.lang)
+    say("")
+    say(tr("This PC: {summary}", summary=recommend.describe(env)))
+    say(tr("Install folder: {path}", path=KIT))
+    say("")
+    if args.docs is None:
+        labels = {"ko": tr("mostly Korean"), "en": tr("English only"), "multilingual": tr("several languages")}
+        args.docs = ask(tr("Language of your documents"), options["docs"]["value"],
+                        [(value, labels[value]) for value in DOCS_CHOICES])
+    options, picks = resolve_options(args, env)
+    if args.model is None:
+        say("")
+        lines, _ = recommend.report(env, args.docs)
+        for line in lines:
+            say(line)
+        recommended = picks[0]["name"] if picks else options["model"]["value"]
+        current = options["model"]["value"] if options["model"]["source"] == "kept" else recommended
+        names = [item["name"] for item in picks] + [entry["name"] for entry in model_catalog()[0]
+                                                    if entry["name"] not in [item["name"] for item in picks]
+                                                    and (args.docs == "en" or entry.get("languages") != "en")]
+        if current not in names:
+            names.insert(0, current)
+        choices = []
+        for name in names:
+            entry = catalog_entry(name) or {}
+            tag = tr(" (recommended)") if name == recommended else ""
+            choices.append((name, f"{name}{tag} - {entry.get('label', '')}, "
+                                  f"{recommend.size_text(entry.get('size_mb'))}, {recommend.tier_label(entry.get('tier', ''))}"))
+        args.model = ask(tr("Embedding model"), current, choices)
+    if args.agents is None:
+        labels = {"agents": tr("agents: ~/.agents/skills (Codex, GitHub Copilot, Gemini CLI and others)"),
+                  "claude": tr("claude: ~/.claude/skills (Claude Code)"),
+                  "copilot": tr("copilot: ~/.copilot/skills (GitHub Copilot)")}
+        picked = ask(tr("Install the skill for (numbers or names separated by commas)"), options["agents"]["value"],
+                     [(name, labels[name]) for name in AGENT_FOLDERS], multiple=True)
+        args.agents = ",".join(picked or list(AGENT_FOLDERS))
+    if not args.no_auto_approve and not args.auto_approve:
+        if ask_yes_no(tr("Let AI tools run read-only local-rag commands (search, list) without asking each time?"),
+                      options["auto_approve"]["value"]):
+            args.auto_approve = True
+        else:
+            args.no_auto_approve = True
+    if args.mcp is None:
+        clients = mcp_module().clients()
+        choices = [(name, label + ("" if found else tr(" (not found on this PC)")))
+                   for name, (label, _, _, found) in clients.items()]
+        say(tr("MCP lets apps without a terminal (such as Claude Desktop) search your collections."))
+        picked = ask(tr("Register the MCP server in (numbers or names, or 'none')"), options["mcp"]["recommended"],
+                     choices, multiple=True)
+        args.mcp = ",".join(picked) or "none"
+    say("")
+    options, picks = resolve_options(args, env)
+    show_plan(options, picks, env, for_people=True)
+    return ask_yes_no(tr("Install now?"), True)
+
+
+def plan_steps(options):
+    """What installing does (especially what changes PC settings), worked out in advance: (name, action, changes)."""
+    model = options["model"]["value"]
     steps = []
+    state = program_files_state()
+    steps.append((tr("Program files"), {"here": tr("running from the install folder"),
+                                         "current": tr("already up to date in {path}", path=KIT),
+                                         "copy": tr("copy from {source} to {path}", source=SOURCE, path=KIT)}[state],
+                  False))
     version = venv_state()
     steps.append((tr("Virtual environment and sqlite-vec"), tr("leave as is") if version else
                   (tr("install from the offline bundle") if offline_wheel() else tr("download from the internet and install")),
@@ -2183,27 +2704,45 @@ def install_plan(model=None):
     steps.append((tr("Embedding model"), tr("default {models}", models="; ".join(parts))
                   + (f" -> {ollama_models_dir()}" if missing else ""), missing))
     steps.append(("config.json", tr("measure and save this PC's embedding speed"), False))
-    target = tr("user environment variables Path and RAG_HOME") if IS_WINDOWS else str(shell_rc_file())
+    target = tr("user environment variables Path and LOCAL_RAG_HOME") if IS_WINDOWS else str(shell_rc_file())
     shim, shim_path = shim_state()
-    shim_text_ = tr(", add {path} so no restart is needed", path=shim_path) if shim in ("missing", "outdated") else ""
+    shim_note = tr(", add {path} so no restart is needed", path=shim_path) if shim in ("missing", "outdated") else ""
     steps.append((tr("Register the local-rag command"),
-                  (tr("already done") if path_configured() else tr("add {folder} to {target}", folder=KIT / "bin", target=target))
-                  + shim_text_, not path_configured() or bool(shim_text_)))
-    canonical = skill_targets()[0]
-    pending = [f"{target}({label})" for (folder, label), target in zip(skill_homes(), skill_targets())
-               if not same_skill_folder(target)
-               and (target_state(target) != "current" or (links_skills() and target != canonical and not target.is_symlink()))]
+                  (tr("already done") if path_configured() else tr("add {folder} to {target}", folder=KIT / "bin",
+                                                                    target=target)) + shim_note,
+                  not path_configured() or bool(shim_note)))
+    previous_agents = load_json(CONFIG_FILE, {}) or {}
+    saved = previous_agents.get("agents")
+    folders = {AGENT_FOLDERS[name] for name in options["agents"]["value"]}
+    targets = [home() / folder / "skills" / "local-rag" for folder, _ in SKILL_HOMES if folder in folders]
+    pending = [str(target) for target in targets if target_state(target) != "current"]
     steps.append((tr("AI tool skills"), tr("all up to date, leave as is") if not pending else
                   tr("install into {targets} (existing ones are backed up)", targets=", ".join(pending)), bool(pending)))
-    rules, missing = vscode_rules_state()
-    approve = []
-    if rules not in ("no-vscode", "present"):
-        approve.append(f"VS Code {', '.join(str(path) for path in missing)}")
-    if claude_rules_state() == "missing":
-        approve.append(f"Claude Code {claude_settings_file()}")
-    steps.append((tr("Auto-approve rules"), tr("already present or not applicable") if not approve else
-                  tr("add rules to {files} (auto-approve only search, list, preview and model list)", files="; ".join(approve)),
-                  bool(approve)))
+    del saved
+    if options["auto_approve"]["value"]:
+        rules, missing_files = vscode_rules_state()
+        approve = []
+        if rules not in ("no-vscode", "present"):
+            approve.append(f"VS Code {', '.join(str(path) for path in missing_files)}")
+        if claude_rules_state() == "missing":
+            approve.append(f"Claude Code {claude_settings_file()}")
+        steps.append((tr("Auto-approve rules"), tr("already present or not applicable") if not approve else
+                      tr("add rules to {files} (auto-approve only search, list, preview and model list)",
+                         files="; ".join(approve)), bool(approve)))
+    else:
+        steps.append((tr("Auto-approve rules"), tr("skipped (--no-auto-approve)"), False))
+    clients = mcp_module().clients()
+    chosen = options["mcp"]["value"]
+    steps.append((tr("MCP apps"), tr("none") if not chosen else
+                  tr("register the local-rag MCP server in {apps}", apps=", ".join(clients[name][0] for name in chosen)),
+                  bool(chosen)))
+    old = old_kit_state()
+    if old["folders"] or old["shims"] or old["rules"] or old["rag_home"]:
+        where = ", ".join(str(path) for path in old["folders"]) or tr("(folder not found)")
+        steps.append((tr("Older github-copilot-local-rag kit"),
+                      tr("take over from {where}: the `rag` command, its skill and auto-approve rules are replaced by "
+                         "local-rag's, its collections are copied; the old folder itself stays (delete it when you no "
+                         "longer need it)", where=where), True))
     imports = importable_indexes()
     steps.append((tr("Indexes from the previous install folder"), tr("none") if not imports else
                   tr("import {count} ({names})", count=len(imports), names=", ".join(path.stem for path in imports)), False))
@@ -2212,58 +2751,140 @@ def install_plan(model=None):
     return steps
 
 
+def show_plan(options, picks, env, for_people=False):
+    import recommend
+    say(tr("Install plan (nothing has been changed yet)"))
+    say(tr("This PC: {summary}", summary=recommend.describe(env)))
+    say(tr("Install folder: {path}", path=KIT))
+    say("")
+    say(tr("Options"))
+    sources = {"flag": tr("given"), "kept": tr("kept from the current install"), "recommended": tr("recommended"),
+               "default": tr("default")}
+    for key in OPTION_ORDER:
+        item = options[key]
+        value = item["value"]
+        shown = ",".join(value) if isinstance(value, list) else (tr("yes") if value is True else tr("no") if value is False
+                                                                  else value)
+        if isinstance(value, list) and not value:
+            shown = tr("none")
+        say(f"  --{key.replace('_', '-')}: {shown} ({sources[item['source']]})")
+    model = options["model"]["value"]
+    entry = catalog_entry(model)
+    if entry:
+        say("    " + recommend.spec_text(entry))
+    if picks and picks[0]["name"] != model:
+        say("    " + tr("Recommended for this PC: {model} ({reason})", model=picks[0]["name"], reason=picks[0]["reason"]))
+    say("")
+    say(tr("Steps"))
+    for number, (name, action, changes_pc) in enumerate(plan_steps(options), 1):
+        # [changes settings] is a fixed marker that AI tools read: never translated.
+        say(f"{number}. {name}: {action}" + (" [changes settings]" if changes_pc else ""))
+    if not for_people:
+        say("")
+        say(tr("Recommended models for this PC (rough guide):"))
+        for item in picks:
+            entry = item["entry"]
+            say(f"  - {item['name']}: {item['reason']}")
+            say("      " + recommend.spec_text(entry))
+        say("")
+        say(tr("Next (the AI tool runs one of these after the user agrees):"))
+        say("  " + tr("install with the options above: {command}", command=rerun_command("--yes " + option_flags(options))))
+        say("  " + tr("install with the values recommended for this PC: {command}",
+                      command=rerun_command("--yes --recommended")))
+        say("  " + tr("change any option by adding its flag, for example --model <name> or --mcp none."))
+
+
+def plan_json(options, picks, env):
+    data = {
+        "install_folder": str(KIT),
+        "program_files": program_files_state(),
+        "environment": env,
+        "options": options,
+        "recommended_models": [{"name": item["name"], "reason": item["reason"], "tier": item["entry"].get("tier"),
+                                "size_mb": item["entry"].get("size_mb"), "ram_gb": item["entry"].get("ram_gb")}
+                               for item in picks],
+        "steps": [{"name": name, "action": action, "changes_settings": changes} for name, action, changes in
+                  plan_steps(options)],
+        "commands": {"install": rerun_command("--yes " + option_flags(options)),
+                     "install_recommended": rerun_command("--yes --recommended")},
+    }
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+
+
 def command_install(args):
+    import i18n
+    import recommend
+    if args.lang:
+        i18n.set_language(args.lang)
     problems = location_problems()
-    if problems and not args.here:
+    if problems and not args.here and same_folder(KIT, SOURCE):
         say(tr("Install stopped. {problems}", problems=" ".join(problems)))
-        say(tr("Copy this folder to the home folder and install from there. Copy: {command}",
-               command=command_line(sys.executable, Path(__file__), "copy-to", suggested_home_folder())))
-        say(tr("To install in this location anyway, add --here to install (if the drive letter changes, install again)."))
+        say(tr("Install without --here to use the install folder {folder}.", folder=default_home()))
         return 2
     problem = python_problem()
     if problem:
         raise KitError(problem)
-    explicit = normalize_model(args.model) or None
+    explicit = normalize_model(args.model) if args.model else None
     if explicit and not catalog_entry(explicit):
         say(tr("Note: {model} is not in the models.json list. It is used without question and document formats.",
                model=explicit))
-    model = explicit or install_default_model()
+    env = recommend.detect(KIT, ollama_running())
     if not args.yes:
-        say(tr("Install plan (nothing has been changed yet)"))
-        for number, (name, action, changes_pc) in enumerate(install_plan(model), 1):
-            # [changes settings] is a fixed marker that AI tools read: never translated.
-            say(f"{number}. {name}: {action}" + (" [changes settings]" if changes_pc else ""))
-        say("")
+        if interactive() and not args.plan and not args.json:
+            if not wizard(args, env):
+                say(tr("Nothing was changed."))
+                return 0
+            args.yes = True
+            return run_install_job(args)
+        options, picks = resolve_options(args, env)
+        if args.json:
+            plan_json(options, picks, env)
+            return 0
+        show_plan(options, picks, env)
         before = default_model()
-        if not explicit and not ollama_supports(model_catalog()[1]):
+        model = options["model"]["value"]
+        if options["model"]["source"] == "default" and not ollama_supports(model_catalog()[1]):
             say(tr("Note: this PC's Ollama (version {version}) is too old, so {model} is used instead of local-rag's "
                    "default model ({default}). Update Ollama and install again to switch to the default model.",
                    version=ollama_running(), default=model_catalog()[1], model=model))
-        elif not explicit and model != before:
+        elif options["model"]["source"] in ("default", "kept") and model != before:
             say(tr("Default model changed: {before} -> {model} (local-rag's new default, similar search quality and faster "
                    "indexing). New collections use it, and existing collections keep the model they were made with. To "
                    "keep the old one, add --model {before} to install.", before=before, model=model))
-        say(tr("Default embedding model: {model}. See other model options with `{command}`, and to pick one, add "
-               "--model <model> to install.", model=model_label(model),
-               command=command_line(sys.executable, Path(__file__), "models")))
-        say(tr("To proceed, run the same command with --yes. To skip the auto-approve rules, also add --no-auto-approve."))
         return 0
+    return install_with_options(args, env)
+
+
+def install_with_options(args, env):
+    import i18n
+    options, _ = resolve_options(args, env)
+    i18n.set_language(options["lang"]["value"])
     begin(tr("Install local-rag"), install_step_labels(), args)
     try:
-        install_steps(args, model, explicit=bool(explicit))
+        install_steps(args, options)
     except BaseException as error:
         end(False, str(error) if isinstance(error, KitError) else tr("Stopped partway."))
         raise
     return 0
 
 
-def install_steps(args, model, explicit=False):
+def install_steps(args, options):
+    model = options["model"]["value"]
+    explicit = options["model"]["source"] in ("flag", "recommended")
     previous = previous_kits()  # remember the old install folders before PATH and skills point to the new one
     claude = claude_installed()  # decide before the skill step creates ~/.claude (same as the plan)
     start(0)
-    version = venv_state() or make_venv()
-    finish(f"sqlite-vec {version}")
+    if program_files_state() == "copy":
+        count = copy_program(KIT)
+        finish(tr("{count} files copied to {path}", count=count, path=KIT))
+    else:
+        finish(tr("up to date"))
     start(1)
+    version = venv_state() or make_venv()
+    if subprocess.run([str(venv_python()), "-c", "import pypdf"], capture_output=True).returncode != 0:
+        install_pypdf(str(venv_python()), dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1", PIP_NO_INPUT="1"))
+    finish(f"sqlite-vec {version}")
+    start(2)
     if not ollama_running():
         app = find_ollama_app()
         if app:
@@ -2273,29 +2894,33 @@ def install_steps(args, model, explicit=False):
         else:
             install_ollama()
     finish(tr("version {version}", version=ollama_running()))
-    start(2)
+    start(3)
     for name in needed_models(model):
         note(f"{model_label(name)}: {ensure_model(name)}")
     finish(", ".join(needed_models(model)))
-    start(3)
-    chosen, results = write_config(model or default_model(), chosen=explicit)
-    speed, dimension = results[chosen]
-    finish(tr("default model {model}, {speed} chunks per second, {dimension}-dimensional vectors", model=chosen, speed=speed,
-              dimension=dimension))
-    note(tr("Default model {model}: {speed} chunks per second, {dimension}-dimensional vectors", model=chosen, speed=speed,
-            dimension=dimension))
     start(4)
+    carried = carry_config(previous)
+    if carried:
+        note(tr("Settings brought over from {folder}", folder=carried))
+    chosen, results = write_config(model, chosen=explicit)
+    config = load_json(CONFIG_FILE) or {}
+    config.update({key: options[key]["value"] for key in OPTION_ORDER if key != "model"})
+    save_json(CONFIG_FILE, config)
+    speed, dimension = results[chosen]
+    finish(tr("default model {model}, {speed} chunks per second, {dimension}-dimensional vectors", model=chosen,
+              speed=speed, dimension=dimension))
+    start(5)
     note(configure_path())
     shim = install_shim()
     if shim:
         note(tr("Added so it works right away without a restart: {path}", path=shim))
     finish()
-    start(5)
+    start(6)
     for line in install_skill():
         note(line)
     finish()
-    start(6)
-    if args.no_auto_approve:
+    start(7)
+    if not options["auto_approve"]["value"]:
         note(tr("Skipped (--no-auto-approve)"))
     else:
         done, manual = install_vscode_rules()
@@ -2314,15 +2939,26 @@ def install_steps(args, model, explicit=False):
         except KitError as error:
             note(str(error))
     finish()
-    start(7)
+    start(8)
+    for client in options["mcp"]["value"]:
+        try:
+            note(mcp_module().register(client, KIT, BACKUP_DIR))
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            note(tr("{client}: not registered ({error}). Run `local-rag mcp-config {client}` to see the entry to add by hand.",
+                    client=client, error=error))
+    finish(tr("{count} apps", count=len(options["mcp"]["value"])) if options["mcp"]["value"] else tr("none"))
+    start(9)
+    for line in take_over_old_kit():
+        note(line)
     copied = import_indexes(previous)
     for line in copied:
         note(tr("Imported: {name}", name=line))
     finish(tr("{count} imported", count=len(copied)) if copied else tr("no indexes to import"))
-    start(8)
-    note(tr("Running the self-test (about a minute)."))
+    start(10)
+    note(tr("Running the self-test (a few minutes)."))
     process = subprocess.Popen([str(venv_python()), str(KIT / "tests" / "selftest.py")], stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+                               stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
+                               env=dict(os.environ, LOCAL_RAG_HOME=str(KIT)))
     for line in process.stdout:
         say(line.rstrip("\n"))
     if process.wait() != 0:
@@ -2342,6 +2978,10 @@ def install_steps(args, model, explicit=False):
     say("- " + tr("If the skill does not appear in the list, open a new chat, and if it is still missing, restart your AI "
                   "tool."))
     say("- " + tr("Check it in any project with '/local-rag show the list'."))
+    old = [path for path in previous if (path / "rag.py").is_file()]
+    if old:
+        say("- " + tr("The older kit folder is no longer used and can be deleted when you no longer need it: {folders}",
+                      folders=", ".join(str(path) for path in old)))
 
 
 def command_add_model(args):
@@ -2374,26 +3014,150 @@ def command_add_model(args):
     return 0
 
 
-def command_models(_args):
-    entries, fallback = model_catalog()
+def localized(value):
+    import i18n
+    if isinstance(value, dict):
+        return value.get(i18n.language()) or value.get("en") or ""
+    return value or ""
+
+
+def country_text(country):
+    return {"United States": tr("United States"), "China": tr("China"), "Germany": tr("Germany")}.get(country, country)
+
+
+def model_rows():
+    import recommend
+    entries, _ = model_catalog()
     present = ollama_models()
     used = collection_models()
-    say(tr("Default model: {model}", model=default_model()))
+    rows = []
     for item in entries:
-        state = tr("could not check") if present is None else tr("downloaded") if item["name"] in present else tr("not downloaded")
-        count = len(used.get(item["name"], []))
+        rows.append({
+            "name": item["name"], "label": item.get("label", ""), "maker": item.get("maker", ""),
+            "country": item.get("country", ""), "base": item.get("base"), "license": item.get("license", ""),
+            "languages": item.get("languages", ""), "size_mb": item.get("size_mb"), "ram_gb": item.get("ram_gb"),
+            "tier": item.get("tier"), "spec": recommend.spec_text(item), "quality": item.get("quality"),
+            "downloaded": None if present is None else item["name"] in present,
+            "collections": used.get(item["name"], []), "default": item["name"] == default_model(),
+            "note": localized(item.get("note")),
+        })
+    return rows
+
+
+def command_models(args):
+    rows = model_rows()
+    if getattr(args, "json", False):
+        print(json.dumps({"default": default_model(), "models": rows}, ensure_ascii=False, indent=2))
+        return 0
+    say(tr("Default model: {model}", model=default_model()))
+    for row in rows:
+        state = (tr("could not check") if row["downloaded"] is None else tr("downloaded") if row["downloaded"]
+                 else tr("not downloaded"))
+        count = len(row["collections"])
         users = tr(", collections using it: {count}", count=count) if count else ""
-        say(tr("- {name}: {label}, {maker} ({country}), {license}, about {size}MB, {state}{users}. {note}",
-               name=item["name"], label=item["label"], maker=item["maker"], country=item["country"],
-               license=item["license"], size=item["size_mb"], state=state, users=users, note=item["note"]))
+        languages = tr("English only") if row["languages"] == "en" else tr("multilingual")
+        base = tr(", based on {base}", base=row["base"]) if row["base"] else ""
+        quality = row["quality"] or {}
+        scores = ", ".join(f"{lang} {value:.2f}" for lang, value in quality.items() if isinstance(value, (int, float)))
+        say(f"- {row['name']}: {row['label']}, {row['maker']} ({country_text(row['country'])}{base}), {row['license']}, "
+            f"{languages}, {state}{users}")
+        say("    " + row["spec"])
+        if scores:
+            say("    " + tr("measured quality (MRR@5): {scores}", scores=scores))
+        say("    " + row["note"])
+    say("")
+    say(tr("See which model fits this PC: `local-rag recommend`"))
     return 0
 
 
-def command_uninstall(args):
+def command_recommend(args):
+    import recommend
+    env = recommend.detect(KIT, ollama_running())
+    docs = args.docs or ("ko" if __import__("i18n").language() == "ko" else "multilingual")
+    allow = set(split_list(args.only)) if args.only else None
+    lines, picks = recommend.report(env, docs, allow)
+    if args.json:
+        print(json.dumps({"environment": env, "docs": docs, "capability": recommend.capability(env),
+                          "recommendations": [{"name": item["name"], "reason": item["reason"],
+                                               "tier": item["entry"].get("tier"), "spec": recommend.spec_text(item["entry"])}
+                                              for item in picks]}, ensure_ascii=False, indent=2))
+        return 0
+    for line in lines:
+        say(line)
+    if picks:
+        say("")
+        say(tr("To use it for new collections: `local-rag models --add {model} --default`", model=picks[0]["name"]))
+    return 0
+
+
+def command_mcp_config(args):
+    clients = mcp_module().clients()
+    names = [args.client] if args.client else list(clients)
+    for name in names:
+        if name not in clients:
+            raise KitError(tr("Unknown MCP app: {name}. Choose from: {choices}", name=name, choices=", ".join(clients)))
+    if args.write:
+        config = load_json(CONFIG_FILE) or {}
+        for name in names:
+            say(mcp_module().register(name, KIT, BACKUP_DIR))
+            config["mcp"] = sorted(set(config.get("mcp") or []) | {name})
+        if CONFIG_FILE.exists():
+            save_json(CONFIG_FILE, config)
+        return 0
+    for name in names:
+        label, path, _, found = clients[name]
+        say(f"## {label} ({name})" + ("" if found else tr(" (not found on this PC)")))
+        if path:
+            say(tr("Settings file: {path}", path=path))
+        say(mcp_module().snippet(name, KIT))
+        say("")
+    say(tr("To write it for you: `local-rag mcp-config <app> --write`"))
+    return 0
+
+
+def command_update(args):
+    """Install the latest local-rag over this install, keeping the settings, models and collections."""
+    repo = (load_json(CONFIG_FILE) or {}).get("repo") or "ParkYoungWoong/local-rag"
+    branch = args.branch or "main"
+    if (KIT / ".git").is_dir():
+        if not args.yes:
+            say(tr("Update plan: `git pull --ff-only` in {path}, then install again with the current settings.", path=KIT))
+            say(tr("To proceed, run the same command with --yes."))
+            return 0
+        subprocess.run(["git", "-C", str(KIT), "pull", "--ff-only"], check=True)
+        return subprocess.call([sys.executable, str(KIT / "local_rag" / "cli.py"), "install", "--yes", "--here"])
+    url = f"https://github.com/{repo}/archive/refs/heads/{branch}.zip"
     if not args.yes:
-        say(tr("To be removed: local-rag command registration (PATH, RAG_HOME, ready-to-use launcher) and AI tool skills "
-               "(~/.agents, ~/.claude, ~/.copilot). Ollama, models, the indexes in this folder and the auto-approve rules "
-               "stay."))
+        say(tr("Update plan: download {url}, then install it into {path} with the current settings (models and "
+               "collections stay).", url=url, path=KIT))
+        say(tr("To proceed, run the same command with --yes."))
+        return 0
+    import tempfile
+    import zipfile
+    with tempfile.TemporaryDirectory(prefix="local-rag-update-") as folder:
+        archive = download(url, Path(folder) / "local-rag.zip", label="local-rag")
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(folder)
+        sources = [path for path in Path(folder).iterdir() if (path / "local_rag" / "cli.py").is_file()]
+        if not sources:
+            raise KitError(tr("The download does not look like local-rag: {url}", url=url))
+        command = [sys.executable, str(sources[0] / "local_rag" / "cli.py"), "install", "--yes", "--home", str(KIT)]
+        if args.no_browser:
+            command.append("--no-browser")
+        return subprocess.call(command, env=dict(os.environ, LOCAL_RAG_HOME=str(KIT)))
+
+
+def command_uninstall(args):
+    config = load_json(CONFIG_FILE) or {}
+    clients = mcp_module().clients()
+    registered = [name for name in clients if mcp_module().registered(name, KIT)] + \
+        [name for name in config.get("mcp") or [] if name == "claude-code"]
+    if not args.yes:
+        say(tr("To be removed: local-rag command registration (PATH, LOCAL_RAG_HOME, ready-to-use launcher), AI tool "
+               "skills (~/.agents, ~/.claude, ~/.copilot) and MCP app entries. Ollama, models, the install folder with "
+               "its indexes, and the auto-approve rules stay."))
+        if registered:
+            say(tr("MCP apps: {apps}", apps=", ".join(clients[name][0] for name in registered)))
         say(tr("To remove them, add --yes."))
         return 0
     (KIT / ".jobs" / "kit.json").unlink(missing_ok=True)  # so a reinstall after removal does not reuse the old result
@@ -2402,26 +3166,89 @@ def command_uninstall(args):
         say(tr("Removed the ready-to-use launcher: {path}", path=path))
     for path in remove_skills():
         say(tr("Removed the local-rag skill: {path} (backup: {backup})", path=path, backup=BACKUP_DIR))
+    for name in registered:
+        if mcp_module().unregister(name):
+            say(tr("Removed the MCP entry from {app}", app=clients[name][0]))
     say(tr("The auto-approve rules were kept. Without the local-rag command they do nothing."))
+    say(tr("The install folder was kept: {path}. Delete it to remove the collections too.", path=KIT))
     return 0
 
 
-def main(argv=None):
-    setup_output()
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    parser = argparse.ArgumentParser(prog="kit.py", description=tr("local-rag installer"))
+def run_install_job(args):
+    return run_job(args, lambda: install_with_options(args, recommend_env()))
+
+
+def recommend_env():
+    import recommend
+    return recommend.detect(KIT, ollama_running())
+
+
+def job_titles():
+    return {"install": tr("Install local-rag"), "add-model": tr("Download an embedding model"),
+            "prepare": tr("Download offline bundle files"), "pack": tr("Prepare an offline bundle"),
+            "copy-to": tr("Copy the install folder")}
+
+
+def run_job(args, work):
+    """Run a long command under the job lock: running it again attaches to the running job instead of starting twice."""
+    if os.environ.get("RAG_NO_JOB"):
+        return work()
+    import joblock
+    # Changed local-rag files (an update) make it a different job, so an install right after an update does not
+    # end with the old result.
+    stamps = []
+    for path in (Path(__file__), SOURCE / "local_rag" / "cli.py", SKILL_SOURCE / "SKILL.md", MODELS_FILE):
+        try:
+            stat = path.stat()
+            stamps.append(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}")
+        except OSError:
+            stamps.append(f"{path.name}:-")
+    signature = json.dumps([sorted((key, str(value)) for key, value in vars(args).items()), stamps], ensure_ascii=False)
+    # Installing again repeats the speed test and self-test, so a success within 10 minutes is shown again instead.
+    return joblock.run(KIT / ".jobs", "kit", signature, job_titles()[args.command], work,
+                       reuse_seconds=600 if args.command == "install" else 0, reuse_ok=install_healthy)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="local-rag", description=tr("local-rag installer"))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
-    commands.add_parser("models")
-    install = commands.add_parser("install")
-    install.add_argument("--yes", action="store_true")
-    install.add_argument("--here", action="store_true", help=tr("install in the current location as is (external drive, etc.)"))
-    install.add_argument("--no-auto-approve", "--no-vscode", dest="no_auto_approve", action="store_true")
-    install.add_argument("--model", help=tr("default embedding model (a name in models.json)"))
+    models = commands.add_parser("models")
+    models.add_argument("--json", action="store_true")
+    install = commands.add_parser("install", help=tr("install or update local-rag on this PC"))
+    install.add_argument("--yes", "-y", action="store_true", help=tr("install without asking (otherwise only a plan, or "
+                                                                    "questions in a terminal)"))
+    install.add_argument("--recommended", action="store_true",
+                         help=tr("use the values recommended for this PC for every option not given"))
+    install.add_argument("--plan", action="store_true", help=tr("only show the plan, even in a terminal"))
+    install.add_argument("--json", action="store_true", help=tr("show the plan as JSON (for AI tools and scripts)"))
+    install.add_argument("--home", help=tr("install folder (default: LOCAL_RAG_HOME or ~/.local-rag)"))
+    install.add_argument("--here", action="store_true", help=tr("use this folder as the install folder (for development)"))
+    install.add_argument("--lang", help=tr("language of messages: en or ko"))
+    install.add_argument("--docs", help=tr("language of your documents, used to recommend a model: ko, en or multilingual"))
+    install.add_argument("--model", help=tr("default embedding model (a name in models.json, or any Ollama embedding model)"))
+    install.add_argument("--agents", help=tr("skill folders, separated by commas: agents, claude, copilot (default: all)"))
+    approve = install.add_mutually_exclusive_group()
+    approve.add_argument("--auto-approve", action="store_true", help=tr("add auto-approve rules for read-only commands"))
+    approve.add_argument("--no-auto-approve", "--no-vscode", dest="no_auto_approve", action="store_true",
+                         help=tr("do not add auto-approve rules"))
+    install.add_argument("--mcp", help=tr("MCP apps to register, separated by commas, or none: claude-desktop, cursor, "
+                                          "vscode, gemini, codex, claude-code"))
     install.add_argument("--no-browser", action="store_true", help=tr("do not open the progress page in a browser"))
     add_model = commands.add_parser("add-model")
     add_model.add_argument("model")
     add_model.add_argument("--default", action="store_true")
+    recommend_parser = commands.add_parser("recommend", help=tr("recommend an embedding model for this PC"))
+    recommend_parser.add_argument("--docs", choices=DOCS_CHOICES)
+    recommend_parser.add_argument("--only", help=tr("choose only among these models (comma separated)"))
+    recommend_parser.add_argument("--json", action="store_true")
+    mcp_parser = commands.add_parser("mcp-config", help=tr("show or write the MCP server entry for an app"))
+    mcp_parser.add_argument("client", nargs="?")
+    mcp_parser.add_argument("--write", action="store_true")
+    update = commands.add_parser("update", help=tr("install the latest local-rag, keeping settings and collections"))
+    update.add_argument("--yes", "-y", action="store_true")
+    update.add_argument("--branch")
+    update.add_argument("--no-browser", action="store_true")
     default_os = "windows," + current_os() if current_os() != "windows" else "windows"
     prepare = commands.add_parser("prepare")
     prepare.add_argument("--os", default=default_os)
@@ -2438,11 +3265,24 @@ def main(argv=None):
     copy.add_argument("destination")
     copy.add_argument("--with-indexes", action="store_true")
     uninstall = commands.add_parser("uninstall")
-    uninstall.add_argument("--yes", action="store_true")
-    args = parser.parse_args(argv)
+    uninstall.add_argument("--yes", "-y", action="store_true")
+    return parser
+
+
+def main(argv=None):
+    import i18n
+    setup_output()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    args = build_parser().parse_args(argv)
+    if args.command == "install":
+        if args.lang:
+            i18n.set_language(args.lang)
+        target = Path(args.home).expanduser().absolute() if args.home else (SOURCE if args.here else default_home())
+        use_home(target)
     handlers = {"check": command_check, "install": command_install, "prepare": command_prepare, "pack": command_pack,
                 "copy-to": command_copy_to, "uninstall": command_uninstall, "add-model": command_add_model,
-                "models": command_models}
+                "models": command_models, "recommend": command_recommend, "mcp-config": command_mcp_config,
+                "update": command_update}
 
     def execute():
         try:
@@ -2459,25 +3299,9 @@ def main(argv=None):
             say(tr("Stopped. Asking the same thing again continues from where it stopped."))
             return 130
 
-    titles = {"install": tr("Install local-rag"), "add-model": tr("Download an embedding model"),
-              "prepare": tr("Download offline bundle files"), "pack": tr("Prepare an offline bundle"),
-              "copy-to": tr("Copy the install folder")}
-    long_running = args.command in titles and (args.command != "install" or args.yes)
-    if long_running and not os.environ.get("RAG_NO_JOB"):
-        import joblock
-        # Changed local-rag files (an update) make it a different job, so an install right after an update does not
-        # end with the old result.
-        stamps = []
-        for path in (Path(__file__), KIT / "local_rag" / "cli.py", SKILL_SOURCE / "SKILL.md", MODELS_FILE):
-            try:
-                stat = path.stat()
-                stamps.append(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}")
-            except OSError:
-                stamps.append(f"{path.name}:-")
-        signature = json.dumps([sorted((key, str(value)) for key, value in vars(args).items()), stamps], ensure_ascii=False)
-        # Installing again repeats the speed test and self-test, so a success within 10 minutes is shown again instead.
-        return joblock.run(KIT / ".jobs", "kit", signature, titles[args.command], execute,
-                           reuse_seconds=600 if args.command == "install" else 0, reuse_ok=install_healthy)
+    long_running = args.command in job_titles() and (args.command != "install" or args.yes)
+    if long_running:
+        return run_job(args, execute)
     return execute()
 
 

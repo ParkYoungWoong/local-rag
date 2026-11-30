@@ -101,6 +101,13 @@ fi
 
 # 3. Run the installer. Attach the terminal when there is one, so questions work even under `curl | sh`.
 export LOCAL_RAG_HOME="$INSTALL_HOME"
+# How to run this again (the plan prints it as the next command).
+if [ -n "$WORK" ]; then
+    LOCAL_RAG_RERUN="curl -fsSL https://raw.githubusercontent.com/$REPO/$BRANCH/install.sh | sh -s --"
+else
+    LOCAL_RAG_RERUN="sh \"$SOURCE/install.sh\""
+fi
+export LOCAL_RAG_RERUN
 if [ ! -t 0 ] && [ -t 1 ] && (exec </dev/tty) 2>/dev/null; then
     "$PYTHON" "$SOURCE/local_rag/cli.py" install "$@" </dev/tty
 else

@@ -85,7 +85,7 @@ function Get-LocalRagSetup {
             if ($LASTEXITCODE -ne 0 -or "$Out".Trim() -ne 'ok') { throw 'the portable Python cannot load SQLite extensions on this PC' }
         }
 
-        return [pscustomobject]@{ Python = $Python; Source = $Source; Work = $Work; Home = $InstallHome }
+        return [pscustomobject]@{ Python = $Python; Source = $Source; Work = $Work; Home = $InstallHome; Repo = $Repo; Branch = $Branch }
     } catch {
         if ($Work) { Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue }
         throw
@@ -98,6 +98,12 @@ try {
     $Setup = Get-LocalRagSetup
     $env:LOCAL_RAG_HOME = $Setup.Home
     $env:PYTHONUTF8 = '1'
+    # How to run this again (the plan prints it as the next command).
+    if ($Setup.Work) {
+        $env:LOCAL_RAG_RERUN = "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/$($Setup.Repo)/$($Setup.Branch)/install.ps1)))"
+    } else {
+        $env:LOCAL_RAG_RERUN = "powershell -ExecutionPolicy Bypass -File `"$(Join-Path $Setup.Source 'install.ps1')`""
+    }
     $LocalRagArguments = @((Join-Path $Setup.Source 'local_rag\cli.py'), 'install') + @($args)
     & $Setup.Python @LocalRagArguments
     $LocalRagExit = $LASTEXITCODE

@@ -330,9 +330,181 @@ def pure_checks(base):
           block and not any("(" in line or ")" in line for line in block), "\n".join(block))
     section = kit.machine_section(PureWindowsPath("C:/Users/학생/local-rag") if os.name == "nt" else Path("/Users/a/local-rag"))
     check(tr("31. Section with this PC's local-rag launcher appended to the installed skill (full path, install folder)"),
-          kit.MACHINE_HEADING in section and "키트 폴더: `" in section and ("local-rag.cmd" in section if os.name == "nt" else "/bin/local-rag" in section),
+          kit.MACHINE_HEADING in section and "Install folder: `" in section and ("local-rag.cmd" in section if os.name == "nt" else "/bin/local-rag" in section),
           section)
 
+
+
+def make_zip(path, members):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as bundle:
+        for name, text in members.items():
+            bundle.writestr(name, text)
+    return path.read_bytes()
+
+
+def minimal_pdf(text):
+    """A one-page PDF with a text layer, built by hand (no PDF library needed to make it)."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode("latin-1")
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+               b"/Resources << /Font << /F1 5 0 R >> >> >>",
+               b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def library_checks(base):
+    import loaders
+    import mcp
+    import recommend
+    folder = base / "formats"
+    folder.mkdir(parents=True, exist_ok=True)
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    docx = make_zip(folder / "a.docx", {"word/document.xml": (
+        f'<w:document {w}><w:body>'
+        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>출장 규정</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>국내 출장 일비는 하루 3만 원입니다.</w:t></w:r></w:p>'
+        '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>구분</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>금액</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+        '</w:body></w:document>')})
+    a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+    pns = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+    pptx = make_zip(folder / "b.pptx", {
+        "ppt/slides/slide2.xml": f'<p:sld {pns} {a}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Second</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+        "ppt/slides/slide1.xml": f'<p:sld {pns} {a}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Battery</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:txBody><a:p><a:r><a:t>Charge for 3 hours.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'})
+    s = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    xlsx = make_zip(folder / "c.xlsx", {
+        "xl/workbook.xml": f'<workbook {s}><sheets><sheet name="Budget" sheetId="1"/></sheets></workbook>',
+        "xl/sharedStrings.xml": f'<sst {s}><si><t>Item</t></si><si><t>Cost</t></si></sst>',
+        "xl/worksheets/sheet1.xml": f'<worksheet {s}><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row><row><c t="inlineStr"><is><t>Laptop</t></is></c><c><v>1200</v></c></row></sheetData></worksheet>'})
+    hp = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"'
+    hwpx = make_zip(folder / "d.hwpx", {"Contents/section0.xml": f'<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" {hp}><hp:p><hp:run><hp:t>연차는 11일입니다.</hp:t></hp:run></hp:p></hs:sec>'})
+    html = "<html><head><style>p{}</style><script>x=1</script></head><body><h2>Remote work</h2><p>Up to 2 days a week.</p></body></html>".encode()
+    bomb = make_zip(folder / "e.docx", {"word/document.xml": '<!DOCTYPE x [<!ENTITY a "aaaa">]><w:document/>'})
+    texts = {}
+    for name, data in (("a.docx", docx), ("b.pptx", pptx), ("c.xlsx", xlsx), ("d.hwpx", hwpx), ("f.html", html)):
+        try:
+            texts[name] = loaders.load(name, data)
+        except Exception as error:
+            texts[name] = f"ERROR {error}"
+    try:
+        loaders.load("e.docx", bomb)
+        refused = False
+    except loaders.LoadError:
+        refused = True
+    check(tr("35. Documents: .docx, .pptx, .xlsx, .hwpx and .html become text with headings; a DTD is refused"),
+          texts["a.docx"].startswith("# 출장 규정") and "3만 원" in texts["a.docx"] and "구분 | 금액" in texts["a.docx"]
+          and texts["b.pptx"].index("# Slide 1: Battery") < texts["b.pptx"].index("# Slide 2: Second")
+          and "Charge for 3 hours." in texts["b.pptx"] and "# Budget" in texts["c.xlsx"] and "Laptop | 1200" in texts["c.xlsx"]
+          and "연차는 11일입니다." in texts["d.hwpx"] and "## Remote work" in texts["f.html"] and "x=1" not in texts["f.html"]
+          and refused, json.dumps(texts, ensure_ascii=False))
+    if loaders.pdf_available():
+        pdf_text = loaders.load("g.pdf", minimal_pdf("Overtime needs approval by Friday"))
+        check(tr("36. PDF: the text layer is read page by page"),
+              "# Page 1" in pdf_text and "Overtime needs approval" in pdf_text, pdf_text)
+    else:
+        check(tr("36. PDF: without pypdf, PDF files are skipped with a reason"),
+              "pypdf" in str(_load_error(loaders, "g.pdf", minimal_pdf("x"))))
+    sys.path.insert(0, str(KIT / "tests"))
+    import check_i18n
+    used = check_i18n.messages(sorted(str(path) for path in (KIT / "local_rag").glob("*.py")) + [str(Path(__file__))])
+    table = check_i18n.load("ko")
+    missing = [text for text in used if text not in table or check_i18n.fields(text) != check_i18n.fields(table[text])]
+    check(tr("37. Every message has a Korean translation with the same placeholders"), not missing, "\n".join(missing[:10]))
+    scripts = (KIT / "install.sh").read_text(encoding="utf-8") + (KIT / "install.ps1").read_text(encoding="utf-8")
+    ascii_ps1 = (KIT / "install.ps1").read_bytes().isascii()
+    check(tr("38. install.sh, install.ps1 and the installer use the same portable Python release; install.ps1 is ASCII"),
+          scripts.count(kit.PORTABLE_PYTHON_TAG) >= 2 and scripts.count(kit.PORTABLE_PYTHON_VERSION) >= 2 and ascii_ps1)
+    jsonc = ('{\n    // mine\n    "chat.tools.terminal.autoApprove": {\n        "/^npm test$/": true,\n'
+             '        "/^rag (search|list|scan|check)( |$)/": true,\n        "/^rag remove( |$)/": true, // changed by me\n'
+             '        "/^rag models( --json)?$/": true\n    },\n}\n')
+    cleaned = kit.settings_without_rules(jsonc, kit.OLD_APPROVE_RULES)
+    rules = kit.jsonc_loads(cleaned)["chat.tools.terminal.autoApprove"]
+    check(tr("39. Taking over the older kit removes only its own auto-approve rules; comments and changed values stay"),
+          "// mine" in cleaned and rules.get("/^npm test$/") is True and rules.get("/^rag remove( |$)/") is True
+          and "/^rag (search|list|scan|check)( |$)/" not in rules and "/^rag models( --json)?$/" not in rules
+          and kit.settings_without_rules(cleaned, kit.OLD_APPROVE_RULES) == cleaned, cleaned)
+    cpu = {"memory_gb": 8, "cpu_count": 4, "gpu": {"kind": None}}
+    mac16 = {"memory_gb": 16, "cpu_count": 10, "gpu": {"kind": "apple", "name": "M2"}}
+    nvidia = {"memory_gb": 32, "cpu_count": 8, "gpu": {"kind": "nvidia", "name": "RTX", "vram_gb": 8}}
+    office = {"memory_gb": 16, "cpu_count": 8, "gpu": {"kind": None}}
+    tiers = [recommend.capability(env) for env in (cpu, mac16, nvidia, office)]
+    english = {entry["name"] for entry in recommend.catalog()[0] if entry.get("languages") == "en"}
+    picks = [item["name"] for env in (cpu, mac16, nvidia, office) for item in
+             recommend.recommend(dict(env, os="windows", machine="amd64", free_disk_gb=100), "ko")]
+    allowed = {entry["name"]: entry.get("tier") for entry in recommend.catalog()[0]}
+    light = [item["name"] for item in recommend.recommend(dict(cpu, os="windows", machine="amd64", free_disk_gb=100), "ko")]
+    check(tr("40. Recommendation: hardware tiers, no English-only model for Korean documents, light models for weak PCs"),
+          tiers == ["light", "large", "large", "standard"] and not english & set(picks) and picks
+          and all(allowed[name] == "light" for name in light), f"{tiers} {picks}")
+    data = json.loads((KIT / "models.json").read_text(encoding="utf-8"))
+    names = [entry["name"] for entry in data["models"]]
+    complete = all({"name", "label", "maker", "license", "languages", "size_mb", "ram_gb", "tier", "query", "document",
+                    "note"} <= set(entry) and "{question}" in entry["query"] and "{text}" in entry["document"]
+                   and entry["tier"] in recommend.TIER_ORDER and ":" in entry["name"] for entry in data["models"])
+    check(tr("41. models.json: every model has a format, size, tier and note, and the default is listed"),
+          complete and data["default"] in names and len(names) == len(set(names)))
+    section = kit.machine_section(Path("/tmp/x"))
+    old_line = "키트 폴더: `/old/kit`"
+    import re as _re
+    found = [_re.search(r"^(?:Install folder|키트 폴더): `(.+)`$", text, _re.M).group(1) for text in (section, old_line)]
+    initialize = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                             "params": {"protocolVersion": "2025-06-18", "capabilities": {}}})
+    tools = mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    unknown = mcp.handle({"jsonrpc": "2.0", "id": 3, "method": "nope"})
+    note = mcp.handle({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    check(tr("42. MCP server answers initialize, tools/list and unknown methods; skill section keeps the install folder"),
+          initialize["result"]["protocolVersion"] == "2025-06-18" and {tool["name"] for tool in tools["result"]["tools"]}
+          == {"search", "list_collections"} and unknown["error"]["code"] == -32601 and note is None
+          and found == ["/tmp/x", "/old/kit"])
+
+
+def _load_error(loaders, name, data):
+    try:
+        loaders.load(name, data)
+    except loaders.LoadError as error:
+        return error
+    return None
+
+
+def mcp_end_to_end(base):
+    """The MCP server process lists collections and finds the right document."""
+    index_dir = base / "mcp-indexes"
+    docs = base / "mcp-docs"
+    write(docs / "휴가 안내.md", "# 휴가 안내\n\n입사 첫해 연차는 11일입니다. 반차는 오전과 오후로 나누어 씁니다.\n")
+    write(docs / "출장 규정.md", "# 출장 규정\n\n국내 출장 일비는 하루 3만 원입니다.\n")
+    Runner(index_dir)("index", str(docs), "--name", "mcp-docs")
+    env = dict(os.environ, RAG_INDEX_DIR=str(index_dir), LOCAL_RAG_LANG="ko", RAG_AUTO_REFRESH_LIMIT="100000")
+    requests = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                                       "clientInfo": {"name": "selftest", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_collections", "arguments": {}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+         "params": {"name": "search", "arguments": {"question": "신입 사원 연차는 며칠이야?", "k": 3}}},
+    ]
+    payload = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in requests).encode("utf-8")
+    result = subprocess.run([sys.executable, str(KIT / "local_rag" / "cli.py"), "mcp"], input=payload, env=env,
+                            capture_output=True, timeout=300)
+    answers = {}
+    for line in result.stdout.decode("utf-8", errors="replace").splitlines():
+        try:
+            item = json.loads(line)
+            answers[item.get("id")] = item
+        except ValueError:
+            answers["bad"] = line
+    text = ((answers.get(3) or {}).get("result") or {}).get("content", [{}])[0].get("text", "")
+    check(tr("43. MCP server process: only JSON on stdout, lists collections and finds the right document"),
+          "bad" not in answers and 2 in answers and not answers[3]["result"]["isError"] and "휴가 안내.md" in text,
+          result.stdout.decode("utf-8", errors="replace")[-800:] + result.stderr.decode("utf-8", errors="replace")[-400:])
 
 def main():
     if os.name == "nt":
@@ -345,8 +517,10 @@ def main():
     try:
         if not only_pure:
             end_to_end(base)
+            mcp_end_to_end(base)
             job_checks(base)
         pure_checks(base)
+        library_checks(base)
     finally:
         shutil.rmtree(base, ignore_errors=True)
     failed = RESULTS.count(False)

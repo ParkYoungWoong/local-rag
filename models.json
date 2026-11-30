@@ -1,6 +1,6 @@
 {
   "default": "embeddinggemma:300m",
-  "about": "Embedding models local-rag knows. query/document are the input formats each model card recommends ({question}, {instruction}, {title}, {text}). size_mb is the Ollama download, ram_gb the rough memory while indexing, tier the hardware class (light, standard, large, xlarge). quality is MRR@5 measured with `local-rag eval` on the bundled eval/ko and eval/en sets (null when not measured). Models not listed here still work, without input formats.",
+  "about": "Embedding models local-rag knows. query/document are the input formats each model card recommends ({question}, {instruction}, {title}, {text}). size_mb is the Ollama download, ram_gb the rough memory while indexing, tier the hardware class (light, standard, large, xlarge). quality is MRR@5 measured with `local-rag eval` on the bundled eval/ko and eval/en sets (20 documents and 40 questions each, 2026-11-30, Ollama 0.40.16): one question is worth about 0.025, so differences under 0.03 are within noise. Models not listed here still work, without input formats.",
   "models": [
     {
       "name": "embeddinggemma:300m",
@@ -18,7 +18,7 @@
       "tier": "light",
       "query": "task: search result | query: {question}",
       "document": "title: {title} | text: {text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.963, "en": 0.944},
       "note": {
         "en": "Default. Small and fast with strong multilingual quality. Accepts up to 2K tokens per chunk, plenty for local-rag's 1,000-character chunks.",
         "ko": "기본 모델입니다. 작고 빠르면서 여러 언어의 검색 품질이 좋습니다. 한 조각에 2K 토큰까지 받아 local-rag의 1,000자 조각에는 충분합니다."
@@ -40,7 +40,7 @@
       "tier": "light",
       "query": "task: search result | query: {question}",
       "document": "title: {title} | text: {text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.912, "en": 0.915},
       "note": {
         "en": "Second generation of EmbeddingGemma (2026), Apache-2.0 license, smaller download. Needs Ollama 0.36 or later.",
         "ko": "EmbeddingGemma 2세대(2026)이고 라이선스가 Apache-2.0이며 파일이 더 작습니다. Ollama 0.36 이상이 필요합니다."
@@ -62,7 +62,7 @@
       "tier": "standard",
       "query": "Instruct: {instruction}\nQuery:{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.921, "en": 0.883},
       "note": {
         "en": "Long context (32K tokens) and Apache-2.0. Indexes several times slower than EmbeddingGemma on CPU-only PCs.",
         "ko": "한 조각에 32K 토큰까지 받고 라이선스가 Apache-2.0입니다. GPU 없는 PC에서는 EmbeddingGemma보다 색인이 몇 배 느립니다."
@@ -84,7 +84,7 @@
       "tier": "large",
       "query": "Instruct: {instruction}\nQuery:{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.958, "en": 0.925},
       "note": {
         "en": "Higher quality than the small models when the PC has Apple Silicon or an NVIDIA GPU. Too slow for CPU-only PCs.",
         "ko": "Apple Silicon이나 NVIDIA GPU가 있는 PC에서 작은 모델보다 품질이 높습니다. GPU 없는 PC에는 너무 느립니다."
@@ -106,7 +106,7 @@
       "tier": "xlarge",
       "query": "Instruct: {instruction}\nQuery:{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.95, "en": 0.946},
       "note": {
         "en": "The largest Qwen3 embedding model. Only for strong GPUs or Apple Silicon with 32GB+ memory.",
         "ko": "Qwen3 임베딩 중 가장 큰 모델입니다. 강한 GPU나 메모리 32GB 이상의 Apple Silicon에서만 권합니다."
@@ -128,7 +128,7 @@
       "tier": "standard",
       "query": "{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.95, "en": 0.942},
       "note": {
         "en": "Widely used multilingual model with an MIT license and 8K context. No input format needed.",
         "ko": "널리 쓰이는 다국어 모델이고 라이선스가 MIT이며 8K 토큰까지 받습니다. 입력 형식이 필요 없습니다."
@@ -150,7 +150,7 @@
       "tier": "standard",
       "query": "query: {question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.988, "en": 0.971},
       "note": {
         "en": "Multilingual with an Apache-2.0 license. Published by Snowflake (US); the base model comes from BAAI (China).",
         "ko": "다국어 모델이고 라이선스가 Apache-2.0입니다. 미국 Snowflake가 공개했지만 바탕 모델은 중국 BAAI의 것입니다."
@@ -172,7 +172,7 @@
       "tier": "light",
       "query": "{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.826, "en": 0.878},
       "note": {
         "en": "12 languages including Korean, Apache-2.0. Reads only 512 tokens per chunk.",
         "ko": "한국어를 포함한 12개 언어를 지원하고 라이선스가 Apache-2.0입니다. 한 조각에서 512 토큰까지만 읽습니다."
@@ -194,7 +194,7 @@
       "tier": "standard",
       "query": "search_query: {question}",
       "document": "search_document: {title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.946, "en": 0.958},
       "note": {
         "en": "Mixture-of-experts multilingual model, Apache-2.0. Reads only 512 tokens per chunk.",
         "ko": "전문가 혼합(MoE) 구조의 다국어 모델이고 라이선스가 Apache-2.0입니다. 한 조각에서 512 토큰까지만 읽습니다."
@@ -216,7 +216,7 @@
       "tier": "light",
       "query": "{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.898, "en": 0.865},
       "note": {
         "en": "Older sentence model. Reads only 128 tokens per chunk, so long sections lose detail.",
         "ko": "예전 문장 모델입니다. 한 조각에서 128 토큰까지만 읽어 긴 절은 내용이 잘립니다."
@@ -238,7 +238,7 @@
       "tier": "light",
       "query": "search_query: {question}",
       "document": "search_document: {title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.358, "en": 0.908},
       "note": {
         "en": "English only. Small and fast with long context.",
         "ko": "영어 전용입니다. 작고 빠르며 긴 조각도 읽습니다."
@@ -260,7 +260,7 @@
       "tier": "standard",
       "query": "Represent this sentence for searching relevant passages: {question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.272, "en": 0.954},
       "note": {
         "en": "English only. Strong English retrieval quality; reads 512 tokens per chunk.",
         "ko": "영어 전용입니다. 영어 검색 품질이 좋고 한 조각에서 512 토큰까지 읽습니다."
@@ -282,7 +282,7 @@
       "tier": "light",
       "query": "{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.248, "en": 0.835},
       "note": {
         "en": "English only and tiny (63MB). For old or very slow PCs.",
         "ko": "영어 전용이고 매우 작습니다(63MB). 오래되거나 아주 느린 PC용입니다."
@@ -304,7 +304,7 @@
       "tier": "light",
       "query": "{question}",
       "document": "{title}\n{text}",
-      "quality": {"ko": null, "en": null},
+      "quality": {"ko": 0.193, "en": 0.929},
       "note": {
         "en": "English only, the smallest (46MB). Reads 256 tokens per chunk; quality is basic.",
         "ko": "영어 전용이고 가장 작습니다(46MB). 한 조각에서 256 토큰까지 읽고 품질은 기본 수준입니다."
