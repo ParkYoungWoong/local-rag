@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SERVER_NAME = "local-rag"
 KNOWN_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+FALLBACK_PROTOCOL = "2025-06-18"  # answered when a client asks for a version this server does not know
 IS_WINDOWS = os.name == "nt"
 
 
@@ -117,7 +118,7 @@ def handle(message):
         return None  # notifications (initialized, cancelled) need no answer
     if method == "initialize":
         asked = params.get("protocolVersion")
-        version = asked if asked in KNOWN_PROTOCOLS else KNOWN_PROTOCOLS[0]
+        version = asked if asked in KNOWN_PROTOCOLS else FALLBACK_PROTOCOL
         cli = _cli()
         return {"jsonrpc": "2.0", "id": message_id, "result": {
             "protocolVersion": version,

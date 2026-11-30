@@ -35,6 +35,16 @@ function Get-LocalRagSetup {
     $PbsTag = if ($env:LOCAL_RAG_PYTHON_TAG) { $env:LOCAL_RAG_PYTHON_TAG } else { '20261124' }
     $PbsVersion = if ($env:LOCAL_RAG_PYTHON_VERSION) { $env:LOCAL_RAG_PYTHON_VERSION } else { '3.13.18' }
 
+    # The install folder must be empty, new, or a local-rag install: never replace someone else's files.
+    if ((Test-Path $InstallHome) -and -not (Test-Path (Join-Path $InstallHome 'local_rag\cli.py'))) {
+        $Ours = @('python', 'python-download.tar.gz', 'config.json', '.jobs', 'progress.html')
+        $Other = @(Get-ChildItem -Force -Path $InstallHome | Where-Object { $Ours -notcontains $_.Name })
+        if ($Other.Count -gt 0) { throw "$InstallHome already holds other files. Choose an empty folder or a new name with LOCAL_RAG_HOME." }
+        if ((Test-Path (Join-Path $InstallHome 'python')) -and -not (Test-Path (Join-Path $InstallHome 'python\python.exe'))) {
+            throw "$InstallHome\python is not local-rag's portable Python. Move it away or choose another LOCAL_RAG_HOME."
+        }
+    }
+
     # 1. Source folder: this script's folder when it sits in a copy of local-rag (otherwise downloaded in step 3).
     $Source = $null
     $Work = $null

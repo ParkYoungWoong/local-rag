@@ -41,6 +41,20 @@ if [ -n "$HERE" ] && [ -f "$HERE/local_rag/cli.py" ]; then
 elif [ -f "./local_rag/cli.py" ] && [ -f "./install.sh" ]; then
     SOURCE=$(pwd)
 fi
+# The install folder must be empty, new, or a local-rag install: never replace someone else's files.
+if [ -d "$INSTALL_HOME" ] && [ ! -f "$INSTALL_HOME/local_rag/cli.py" ]; then
+    for entry in "$INSTALL_HOME"/* "$INSTALL_HOME"/.[!.]*; do
+        [ -e "$entry" ] || continue
+        case "$(basename "$entry")" in
+            python|python-download.tar.gz|config.json|.jobs|progress.html|.DS_Store) ;;
+            *) fail "$INSTALL_HOME already holds other files. Choose an empty folder or a new name with LOCAL_RAG_HOME." ;;
+        esac
+    done
+    if [ -d "$INSTALL_HOME/python" ] && [ ! -x "$INSTALL_HOME/python/bin/python3" ]; then
+        fail "$INSTALL_HOME/python is not local-rag's portable Python. Move it away or choose another LOCAL_RAG_HOME."
+    fi
+fi
+
 # 2. Python: one that can load SQLite extensions (sqlite-vec needs it).
 usable() {
     "$1" -c 'import sys, sqlite3
