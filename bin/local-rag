@@ -1,12 +1,12 @@
 #!/bin/sh
-# rag 실행 파일(macOS, Linux, Windows의 Git Bash). 이 폴더의 .venv Python으로 rag.py를 실행한다.
+# local-rag launcher (macOS, Linux, Git Bash on Windows): runs local_rag/cli.py with this folder's .venv Python.
 RAG_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 if [ -x "$RAG_DIR/.venv/bin/python" ]; then
     PYTHON="$RAG_DIR/.venv/bin/python"
 elif [ -x "$RAG_DIR/.venv/Scripts/python.exe" ]; then
     PYTHON="$RAG_DIR/.venv/Scripts/python.exe"
 else
-    echo "[local-rag] 이 PC에는 아직 설치되지 않았거나 다른 PC에서 옮겨 온 폴더입니다. 키트 폴더를 AI 도구(VS Code의 Copilot, Claude Code 등)에서 열고 '설치해 줘'라고 요청하세요." >&2
+    echo "[local-rag] Not installed on this PC yet, or this folder came from another PC. Ask your AI tool to install local-rag, or run install.sh (see https://github.com/ParkYoungWoong/local-rag)." >&2
     exit 1
 fi
 exec "$PYTHON" "$RAG_DIR/local_rag/cli.py" "$@"

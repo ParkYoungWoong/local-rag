@@ -2,7 +2,7 @@
 setlocal
 set "RAG_DIR=%~dp0.."
 if not exist "%RAG_DIR%\.venv\Scripts\python.exe" (
-  echo [local-rag] Not installed on this PC yet, or the folder came from another PC. Open the local-rag kit folder in your AI tool, for example Copilot in VS Code or Claude Code, and ask it to install. 1>&2
+  echo [local-rag] Not installed on this PC yet, or this folder came from another PC. Ask your AI tool to install local-rag, or run install.ps1 - see https://github.com/ParkYoungWoong/local-rag 1>&2
   exit /b 1
 )
 "%RAG_DIR%\.venv\Scripts\python.exe" "%RAG_DIR%\local_rag\cli.py" %*
