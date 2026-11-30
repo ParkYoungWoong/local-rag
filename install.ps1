@@ -51,6 +51,8 @@ function Get-LocalRagSetup {
         $Candidates += @(Get-ChildItem -Path "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:LOCALAPPDATA\Python\pythoncore-3*\python.exe", "$env:ProgramFiles\Python3*\python.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName })
         $OnPath = Get-Command python -ErrorAction SilentlyContinue
         if ($OnPath) { $Candidates += $OnPath.Source }
+        # LOCAL_RAG_PORTABLE_PYTHON=1 skips the Python already on this PC (used by tests).
+        if ($env:LOCAL_RAG_PORTABLE_PYTHON -eq '1') { $Candidates = @(Join-Path $InstallHome 'python\python.exe') }
         $Python = $null
         foreach ($Candidate in $Candidates) {
             if (-not $Candidate -or -not (Test-Path $Candidate) -or $Candidate -like '*\WindowsApps\*') { continue }

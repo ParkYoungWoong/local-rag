@@ -762,7 +762,7 @@ def model_label(model):
     if not entry:
         return model
     return tr("{model} ({maker}, {country}, about {size}MB)", model=model, maker=entry["maker"],
-              country=entry["country"], size=entry["size_mb"])
+              country=country_text(entry["country"]), size=entry["size_mb"])
 
 
 def model_parts(model):
@@ -2437,6 +2437,15 @@ def take_over_old_kit():
     return lines
 
 
+def previous_config():
+    """config.json of a previous install folder (the older kit or another local-rag folder), when there is one."""
+    for kit in previous_kits():
+        config = load_json(Path(kit) / "config.json")
+        if config:
+            return config
+    return {}
+
+
 def carry_config(kits):
     """Bring the model choice and measured speeds from a previous install when this install folder has no config yet."""
     if CONFIG_FILE.exists():
@@ -2491,6 +2500,7 @@ def resolve_options(args, env):
     import i18n
     import recommend
     config = load_json(CONFIG_FILE) or {}
+    previous = {} if config else previous_config()
     options = {}
 
     def put(key, flag_value, kept, recommended, default, choices):
@@ -2514,6 +2524,8 @@ def resolve_options(args, env):
     model_flag = normalize_model(args.model) if args.model else None
     current = install_default_model()
     kept_model = current if config.get("embed_model") else None
+    if previous.get("embed_model_chosen") and previous.get("embed_model"):
+        kept_model = previous["embed_model"]  # chosen in the older kit: keep it
     put("model", model_flag, kept_model, picks[0]["name"] if picks else current, current,
         [item["name"] for item in model_catalog()[0]])
     agents_flag = split_list(args.agents) if args.agents else None

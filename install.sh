@@ -62,13 +62,18 @@ assert sys.version_info >= (3, 10)
 c = sqlite3.connect(":memory:"); c.enable_load_extension(True)' >/dev/null 2>&1
 }
 PYTHON=""
-for candidate in "$INSTALL_HOME/python/bin/python3" python3.14 python3.13 python3.12 python3.11 python3.10 \
-        /opt/homebrew/bin/python3 /usr/local/bin/python3 python3; do
-    if command -v "$candidate" >/dev/null 2>&1 && usable "$candidate"; then
-        PYTHON=$(command -v "$candidate")
-        break
-    fi
-done
+if [ -x "$INSTALL_HOME/python/bin/python3" ] && usable "$INSTALL_HOME/python/bin/python3"; then
+    PYTHON="$INSTALL_HOME/python/bin/python3"
+fi
+# LOCAL_RAG_PORTABLE_PYTHON=1 skips the Python already on this PC (used by tests).
+if [ -z "$PYTHON" ] && [ "${LOCAL_RAG_PORTABLE_PYTHON:-}" != "1" ]; then
+    for candidate in python3.14 python3.13 python3.12 python3.11 python3.10 /opt/homebrew/bin/python3 /usr/local/bin/python3 python3; do
+        if command -v "$candidate" >/dev/null 2>&1 && usable "$candidate"; then
+            PYTHON=$(command -v "$candidate")
+            break
+        fi
+    done
+fi
 if [ -z "$PYTHON" ]; then
     case "$(uname -s)" in
         Darwin) PLATFORM="apple-darwin" ;;

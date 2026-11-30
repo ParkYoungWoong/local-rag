@@ -144,7 +144,6 @@
   "about {memory}GB memory while indexing, {disk} download; {text}": "색인할 때 메모리 약 {memory}GB, 받는 크기 {disk}, {text}",
   "measured quality {score:.2f}": "측정 품질 {score:.2f}",
   "not measured yet": "아직 측정 안 함",
-  "alternative, {tier} tier, {measured}": "대안, {tier} 등급, {measured}",
   "Recommended": "추천",
   "Alternative": "대안",
   "35. Documents: .docx, .pptx, .xlsx, .hwpx and .html become text with headings; a DTD is refused": "35. 문서: .docx, .pptx, .xlsx, .hwpx, .html을 제목이 있는 글로 읽고, DTD가 든 파일은 거부",
@@ -160,5 +159,6 @@
   "the best measured quality; this PC runs larger models comfortably": "측정 품질이 가장 높음. 이 PC는 큰 모델도 무리 없이 돌림",
   "as good as the best within measurement noise, and smaller and faster": "측정 오차 안에서 가장 좋은 모델과 같고, 더 작고 빠름",
   "the best measured quality among models this PC runs comfortably": "이 PC가 무리 없이 돌리는 모델 중 측정 품질이 가장 높음",
-  "{why} ({measured}, {tier} tier)": "{why}({measured}, {tier} 등급)"
+  "{why} ({measured}, {tier} tier)": "{why}({measured}, {tier} 등급)",
+  "{tier} tier, {measured}": "{tier} 등급, {measured}"
 }

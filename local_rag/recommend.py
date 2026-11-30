@@ -265,8 +265,7 @@ def recommend(env, docs="multilingual", allow=None, count=3):
             reason = tr("{why} ({measured}, {tier} tier)", why=why, measured=shown,
                         tier=tier_label(entry.get("tier", "standard")))
         else:
-            reason = tr("alternative, {tier} tier, {measured}", tier=tier_label(entry.get("tier", "standard")),
-                        measured=shown)
+            reason = tr("{tier} tier, {measured}", tier=tier_label(entry.get("tier", "standard")), measured=shown)
         results.append({"name": entry["name"], "reason": reason, "entry": entry})
     return results
 

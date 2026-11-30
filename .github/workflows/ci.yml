@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  quick:
+    name: Translations and self-test without Ollama
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every message has a Korean translation
+        run: python3 tests/check_i18n.py
+      - name: Self-test (no Ollama)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --no-index offline/wheels/sqlite_vec-*manylinux*x86_64*.whl offline/wheels/pypdf-*.whl
+          .venv/bin/python tests/selftest.py --pure
+
+  install:
+    name: Install (${{ matrix.name }})
+    needs: quick
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows, Python on the PC
+            os: windows-latest
+            portable: '0'
+          - name: Windows, portable Python
+            os: windows-latest
+            portable: '1'
+          - name: macOS, portable Python
+            os: macos-latest
+            portable: '1'
+          - name: Linux, Python on the PC
+            os: ubuntu-latest
+            portable: '0'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      LOCAL_RAG_PORTABLE_PYTHON: ${{ matrix.portable }}
+      LOCAL_RAG_LANG: en
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ollama (Linux; the installer installs it on Windows and macOS)
+        if: runner.os == 'Linux'
+        run: curl -fsSL https://ollama.com/install.sh | sh
+      - name: Plan as JSON (changes nothing)
+        if: runner.os != 'Windows'
+        run: sh install.sh --json > plan.json && python3 -c "import json; d = json.load(open('plan.json')); print(d['options']['model'], d['commands'])"
+      - name: Install (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: sh install.sh --yes --no-browser --model embeddinggemma:300m --mcp none
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File install.ps1 --yes --no-browser --model embeddinggemma:300m --mcp none
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Use it (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          ~/.local-rag/bin/local-rag check || true
+          ~/.local-rag/bin/local-rag index eval/en/docs --name ci-en --desc "CI"
+          ~/.local-rag/bin/local-rag search "How many days can I work from home?" --name ci-en -k 3
+          ~/.local-rag/bin/local-rag eval --set en --json > eval.json
+          python3 -c "import json; r = json.load(open('eval.json'))['results'][0]; print(r['model'], r['mrr']); assert r['mrr'] > 0.8"
+          ~/.local-rag/bin/local-rag recommend
+          ~/.local-rag/bin/local-rag uninstall --yes
+      - name: Use it (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $lr = Join-Path $env:USERPROFILE '.local-rag\bin\local-rag.cmd'
+          & $lr check
+          & $lr index eval\ko\docs --name ci-ko --desc CI
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:LOCAL_RAG_LANG = 'ko'
+          & $lr search "재택근무는 일주일에 며칠까지 돼?" --name ci-ko -k 3
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $lr eval --set ko --json > eval.json
+          $result = (Get-Content eval.json -Raw -Encoding UTF8 | ConvertFrom-Json).results[0]
+          Write-Host "$($result.model) $($result.mrr)"
+          if ($result.mrr -lt 0.8) { exit 1 }
+          & $lr recommend
+          & $lr uninstall --yes
