@@ -53,13 +53,22 @@ BLOCK_START = "# >>> local-rag >>>"
 BLOCK_END = "# <<< local-rag <<<"
 APPROVE_KEY = "chat.tools.terminal.autoApprove"
 APPROVE_RULES = [
+    ("/^local-rag (search|list|scan|check)( |$)/", True),
+    ("/^local-rag index .*--dry-run( |$)/", True),
+    ("/^local-rag models( --json| --recommend)*$/", True),
+    ("/^local-rag remove( |$)/", False),
+]
+# Rules that the older github-copilot-local-rag kit added. Removed on install so they cannot match some other `rag` program.
+OLD_APPROVE_RULES = [
     ("/^rag (search|list|scan|check)( |$)/", True),
     ("/^rag index .*--dry-run( |$)/", True),
     ("/^rag models( --json)?$/", True),
     ("/^rag remove( |$)/", False),
 ]
 # Claude Code(~/.claude/settings.json의 permissions.allow)에 넣는 규칙. 읽기만 하는 명령만 넣는다.
-CLAUDE_RULES = ["Bash(rag search:*)", "Bash(rag list:*)", "Bash(rag scan:*)", "Bash(rag check:*)", "Bash(rag models)"]
+CLAUDE_RULES = ["Bash(local-rag search:*)", "Bash(local-rag list:*)", "Bash(local-rag scan:*)", "Bash(local-rag check:*)",
+                "Bash(local-rag models)", "Bash(local-rag models --recommend:*)"]
+OLD_CLAUDE_RULES = ["Bash(rag search:*)", "Bash(rag list:*)", "Bash(rag scan:*)", "Bash(rag check:*)", "Bash(rag models)"]
 DOWNLOADS = {
     "windows": [
         ("ollama/windows/OllamaSetup.exe", "https://ollama.com/download/OllamaSetup.exe"),
@@ -938,7 +947,7 @@ def configure_path(kit=KIT, remove_only=False):
             BACKUP_DIR.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(rc, BACKUP_DIR / f"{rc.name.lstrip('.')}-{timestamp()}")
         rc.write_text(new_text, encoding="utf-8")
-    bin_file = kit / "bin" / "rag"
+    bin_file = kit / "bin" / COMMAND
     if bin_file.exists():
         bin_file.chmod(bin_file.stat().st_mode | 0o111)
     return str(rc)
@@ -968,7 +977,7 @@ def skill_files():
 
 
 def launcher(kit=KIT):
-    return kit / "bin" / ("rag.cmd" if IS_WINDOWS else "rag")
+    return kit / "bin" / ("local-rag.cmd" if IS_WINDOWS else "local-rag")
 
 
 def git_bash_path(path):
@@ -981,7 +990,7 @@ def machine_section(kit=KIT):
     if IS_WINDOWS:
         ways = [f'- PowerShell: `& "{launcher(kit)}" list`',
                 f'- 명령 프롬프트(cmd): `"{launcher(kit)}" list`',
-                f'- Git Bash: `"{git_bash_path(kit / "bin" / "rag")}" list`']
+                f'- Git Bash: `"{git_bash_path(kit / "bin" / COMMAND)}" list`']
     else:
         ways = [f'- `"{launcher(kit)}" list`']
     return (f"\n{MACHINE_HEADING}\n\n"
@@ -1133,6 +1142,8 @@ def remove_skills():
 # ---------------------------------------------------------------------------
 
 SHIM_MARK = "local-rag shim"
+COMMAND = "local-rag"
+OLD_COMMAND = "rag"
 
 
 def path_entries(value=None):
@@ -1160,9 +1171,10 @@ def shim_dir():
     return None
 
 
-def shim_file(folder=None):
+def shim_file(folder=None, name=None):
+    name = name or COMMAND
     folder = folder or shim_dir()
-    return None if folder is None else folder / ("rag.cmd" if IS_WINDOWS else "rag")
+    return None if folder is None else folder / (f"{name}.cmd" if IS_WINDOWS else name)
 
 
 ALIAS_NAME = "local-rag-kit"
@@ -1201,10 +1213,10 @@ def make_alias(kit=KIT):
 
 def shim_text(kit=KIT):
     if IS_WINDOWS:
-        target = f"%LOCALAPPDATA%\\{ALIAS_NAME}\\bin\\rag.cmd" if needs_alias(kit) else str(launcher(kit))
-        return (f"@echo off\r\nrem {SHIM_MARK}: runs bin\\rag.cmd of the local-rag kit folder.\r\n"
+        target = f"%LOCALAPPDATA%\\{ALIAS_NAME}\\bin\\{COMMAND}.cmd" if needs_alias(kit) else str(launcher(kit))
+        return (f"@echo off\r\nrem {SHIM_MARK}: runs bin\\{COMMAND}.cmd of the local-rag install folder.\r\n"
                 f"\"{target}\" %*\r\n")
-    return f"#!/bin/sh\n# {SHIM_MARK}: runs bin/rag of the local-rag kit folder.\nexec {shell_quote(str(launcher(kit)))} \"$@\"\n"
+    return f"#!/bin/sh\n# {SHIM_MARK}: runs bin/{COMMAND} of the local-rag install folder.\nexec {shell_quote(str(launcher(kit)))} \"$@\"\n"
 
 
 def shim_bytes(kit=KIT):
@@ -1224,12 +1236,12 @@ def shim_bytes(kit=KIT):
 
 def bash_shim_bytes(kit=KIT):
     """Windows의 Git Bash(Claude Code 등이 쓰는 셸)는 rag.cmd를 이름만으로 실행하지 못해 확장자 없는 실행 파일을 함께 둔다."""
-    return (f"#!/bin/sh\n# {SHIM_MARK}: runs bin/rag of the local-rag kit folder (Git Bash).\n"
-            f"exec {shell_quote(git_bash_path(kit / 'bin' / 'rag'))} \"$@\"\n").encode("utf-8")
+    return (f"#!/bin/sh\n# {SHIM_MARK}: runs bin/{COMMAND} of the local-rag install folder (Git Bash).\n"
+            f"exec {shell_quote(git_bash_path(kit / 'bin' / COMMAND))} \"$@\"\n").encode("utf-8")
 
 
 def bash_shim_ok(folder, kit=KIT):
-    path = folder / "rag"
+    path = folder / COMMAND
     return not IS_WINDOWS or (path.exists() and (not is_our_shim(path) or path.read_bytes() == bash_shim_bytes(kit)))
 
 
@@ -1267,7 +1279,7 @@ def install_shim(kit=KIT):
         path.write_bytes(data)
         if not IS_WINDOWS:
             path.chmod(0o755)
-        companion = path.parent / "rag"
+        companion = path.parent / COMMAND
         if IS_WINDOWS and (not companion.exists() or is_our_shim(companion)):
             companion.write_bytes(bash_shim_bytes(kit))
     return path
@@ -1281,7 +1293,8 @@ def remove_shim():
     else:
         folders += [home() / ".local" / "bin", home() / "bin"]
     for folder in folders:
-        for path in [shim_file(folder)] + ([folder / "rag"] if IS_WINDOWS else []):
+        names = (COMMAND, OLD_COMMAND)  # OLD_COMMAND: the shim of the older github-copilot-local-rag kit
+        for path in [shim_file(folder, name) for name in names] + ([folder / name for name in names] if IS_WINDOWS else []):
             if path and is_our_shim(path) and str(path) not in removed:
                 path.unlink()
                 removed.append(str(path))
@@ -1654,7 +1667,7 @@ def copy_destination(text):
     destination = destination.resolve() if destination.exists() else destination.absolute()
     if destination == KIT or KIT in destination.parents:
         raise KitError("복사할 곳이 지금 폴더이거나 그 안입니다. 다른 위치를 알려 주세요.")
-    if destination.exists() and any(destination.iterdir()) and not (destination / "rag.py").exists():
+    if destination.exists() and any(destination.iterdir()) and not is_kit_folder(destination):
         raise KitError(f"{destination}이 비어 있지 않습니다. 빈 폴더나 새 폴더 이름을 알려 주세요.")
     return destination
 
@@ -1673,7 +1686,7 @@ def command_copy_to(args):
         say("색인(indexes)도 함께 복사합니다. 색인에는 문서 내용 조각이 들어 있으니 반출 규정을 확인하세요.")
     copied, total = copy_kit(destination, args.with_indexes)
     say(f"파일 {copied}개({total / 1024 ** 3:.2f}GB)를 복사했습니다. 가상 환경(.venv), PC별 설정(config.json)은 옮기지 않았습니다.")
-    say(f"복사한 폴더에서 설치하려면: {command_line(sys.executable, destination / 'setup' / 'kit.py', 'install')}")
+    say(f"복사한 폴더에서 설치하려면: {command_line(sys.executable, destination / 'local_rag' / 'cli.py', 'install')}")
     return 0
 
 
@@ -1863,6 +1876,11 @@ def install_claude_rules(installed=None):
 # 이전 키트 폴더(새 버전을 다른 폴더에 받아 다시 설치할 때 색인을 가져온다)
 # ---------------------------------------------------------------------------
 
+def is_kit_folder(path):
+    """A local-rag install folder: this library, or the older github-copilot-local-rag kit (rag.py at the top)."""
+    return (Path(path) / "local_rag" / "cli.py").is_file() or (Path(path) / "rag.py").is_file()
+
+
 def previous_kits():
     found = []
     if IS_WINDOWS:
@@ -1881,7 +1899,7 @@ def previous_kits():
     kits = []
     for value in found:
         path = Path(value)
-        if not same_folder(path, KIT) and (path / "rag.py").is_file() and not any(same_folder(path, item) for item in kits):
+        if not same_folder(path, KIT) and is_kit_folder(path) and not any(same_folder(path, item) for item in kits):
             kits.append(path)
     return kits
 
@@ -1955,7 +1973,7 @@ def check_items():
             "" if has_model else f"`rag models --add {model}`로 받습니다.")
     configured = path_configured()
     shim, shim_path = shim_state()
-    on_path = shutil.which("rag")
+    on_path = shutil.which(COMMAND)
     detail = "설정됨" if configured else "설정 안 됨"
     if shim == "최신":
         detail += f", 바로 쓰는 실행 파일 {shim_path}"
@@ -2290,7 +2308,7 @@ def main(argv=None):
         import joblock
         # 키트 파일이 바뀌면(업데이트) 다른 작업으로 본다. 그래야 업데이트 직후의 설치가 예전 결과로 끝나지 않는다.
         stamps = []
-        for path in (Path(__file__), KIT / "rag.py", SKILL_SOURCE / "SKILL.md", MODELS_FILE):
+        for path in (Path(__file__), KIT / "local_rag" / "cli.py", SKILL_SOURCE / "SKILL.md", MODELS_FILE):
             try:
                 stat = path.stat()
                 stamps.append(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}")

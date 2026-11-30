@@ -24,8 +24,9 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "2.1.0"
-ROOT = Path(__file__).resolve().parent
+TOOL_VERSION = "3.0.0"
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
 MODELS_FILE = ROOT / "models.json"
 # 시험할 때만 RAG_INDEX_DIR로 색인 위치를 바꾼다.
@@ -56,7 +57,7 @@ PROJECT_MARKERS = (".git", ".github", ".vscode", ".agents", ".claude", ".idea", 
 NAME_BASE_LIMIT = 40
 
 
-sys.path.insert(0, str(ROOT / "setup"))
+sys.path.insert(0, str(HERE))
 import joblock  # noqa: E402
 
 
@@ -1255,7 +1256,7 @@ def ollama_model_names(config):
 
 def command_models(args, config):
     if args.add:
-        sys.path.insert(0, str(ROOT / "setup"))
+        sys.path.insert(0, str(HERE))
         import kit
         return kit.main(["add-model", args.add] + (["--default"] if args.default else []))
     catalog = model_catalog()
@@ -1297,14 +1298,14 @@ def command_remove(args):
 
 
 def command_check(_args):
-    sys.path.insert(0, str(ROOT / "setup"))
+    sys.path.insert(0, str(HERE))
     import kit
     return kit.main(["check"])
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="rag", description="문서 폴더를 로컬 RAG로 만들고 검색합니다.")
-    parser.add_argument("--version", action="version", version=f"rag {TOOL_VERSION}")
+    parser = argparse.ArgumentParser(prog="local-rag", description="문서 폴더를 로컬 RAG로 만들고 검색합니다.")
+    parser.add_argument("--version", action="version", version=f"local-rag {TOOL_VERSION}")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--debug", action="store_true", help="오류가 나면 추적 정보를 보여 줌")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1396,8 +1397,16 @@ def job_signature(args):
     return json.dumps(data, ensure_ascii=False, sort_keys=True, default=str)
 
 
+# Commands handled by the installer (kit.py). They run with any Python 3.10+, before the virtual environment exists.
+KIT_COMMANDS = {"install", "uninstall", "update", "prepare", "pack", "copy-to", "recommend", "mcp-config"}
+
+
 def main(argv=None):
     setup_output()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in KIT_COMMANDS:
+        import kit
+        return kit.main(argv)
     parser = build_parser()
     args = parser.parse_args(argv)
     if getattr(args, "model", None):

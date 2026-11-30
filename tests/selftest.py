@@ -19,11 +19,11 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 KIT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KIT))
-sys.path.insert(0, str(KIT / "setup"))
+sys.path.insert(0, str(KIT / "local_rag"))
 import kit  # noqa: E402
-import rag  # noqa: E402
+import cli as rag  # noqa: E402
 
-LAUNCHER = KIT / "bin" / ("rag.cmd" if os.name == "nt" else "rag")
+LAUNCHER = KIT / "bin" / ("local-rag.cmd" if os.name == "nt" else "local-rag")
 RESULTS = []
 
 
@@ -184,7 +184,7 @@ def job_checks(base):
     docs = base / "작업 시험" / "docs"
     for number, topic in enumerate(["회의실", "주차", "택배", "식당"]):
         write(docs / f"{topic}.md", f"# {topic} 안내\n\n{topic} 이용 시간은 오전 {number + 8}시부터입니다.\n")
-    python, script = str(kit.venv_python()), str(KIT / "rag.py")
+    python, script = str(kit.venv_python()), str(KIT / "local_rag" / "cli.py")
 
     other = base / "작업 시험" / "docs-kill"
     for path in docs.iterdir():
@@ -275,13 +275,13 @@ def pure_checks(base):
           text.count(kit.BLOCK_START) == 1 and "'/Users/a/내 폴더/it'\"'\"'s'" in text and "/Users/a/new" in replaced
           and replaced.count(kit.BLOCK_START) == 1 and kit.text_with_block(replaced, "") == "export A=1\n\n", text)
     jsonc = ('{\n    // 내 설정\n    "editor.fontSize": 14,\n    "chat.tools.terminal.autoApprove": {\n'
-             '        "/^npm test$/": true,\n        "/^rag remove( |$)/": true, // 내가 바꾼 값\n    },\n}\n')
+             '        "/^npm test$/": true,\n        "/^local-rag remove( |$)/": true, // 내가 바꾼 값\n    },\n}\n')
     new_text = kit.settings_with_rules(jsonc)
     parsed = kit.jsonc_loads(new_text)
     rules = parsed["chat.tools.terminal.autoApprove"]
     check("25. VS Code 설정(주석, 끝 쉼표 있음)에 규칙을 넣어도 주석과 내 값은 그대로",
-          "// 내 설정" in new_text and "// 내가 바꾼 값" in new_text and rules["/^rag remove( |$)/"] is True
-          and rules["/^npm test$/"] is True and rules["/^rag (search|list|scan|check)( |$)/"] is True
+          "// 내 설정" in new_text and "// 내가 바꾼 값" in new_text and rules["/^local-rag remove( |$)/"] is True
+          and rules["/^npm test$/"] is True and rules["/^local-rag (search|list|scan|check)( |$)/"] is True
           and kit.settings_with_rules(new_text) == new_text, new_text)
     empty = kit.jsonc_loads(kit.settings_with_rules(""))
     plain = kit.jsonc_loads(kit.settings_with_rules('{"a": 1}'))
@@ -315,7 +315,7 @@ def pure_checks(base):
           gemma == "title: 출장 규정.md > 일비 | text: 하루 3만 원 {text}" and qwen == "출장 규정.md > 일비\n하루 3만 원"
           and query == "task: search result | query: 일비는?" and unknown["query"] == "{question}", f"{gemma!r} {qwen!r} {query!r}")
     block, inside = [], False
-    for line in (KIT / "bin" / "rag.cmd").read_text(encoding="utf-8").splitlines():
+    for line in (KIT / "bin" / "local-rag.cmd").read_text(encoding="utf-8").splitlines():
         if line.strip().endswith("("):
             inside = True
             continue
@@ -328,7 +328,7 @@ def pure_checks(base):
           block and not any("(" in line or ")" in line for line in block), "\n".join(block))
     section = kit.machine_section(PureWindowsPath("C:/Users/학생/local-rag") if os.name == "nt" else Path("/Users/a/local-rag"))
     check("31. 설치한 스킬에 붙이는 이 PC의 rag 실행 파일 절(전체 경로, 키트 폴더)",
-          kit.MACHINE_HEADING in section and "키트 폴더: `" in section and ("rag.cmd" in section if os.name == "nt" else "/bin/rag" in section),
+          kit.MACHINE_HEADING in section and "키트 폴더: `" in section and ("local-rag.cmd" in section if os.name == "nt" else "/bin/local-rag" in section),
           section)
 
 
