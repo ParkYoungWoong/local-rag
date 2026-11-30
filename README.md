@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/insta
 | Option | Values | Default |
 | --- | --- | --- |
 | `--yes` | install without asking | without it: questions in a terminal, or only the plan (AI tools) |
-| `--recommended` | use the recommended value for every option not given | defaults |
+| `--recommended` | use the recommended value for every option not given, also over the values kept from an earlier install | defaults |
 | `--plan`, `--json` | only show the plan (as JSON for scripts and AI tools) | |
 | `--lang` | `en`, `ko` | the language of your system |
 | `--docs` | `ko`, `en`, `multilingual`: the language of your documents, used for the recommendation | `ko` for Korean, otherwise `multilingual` |

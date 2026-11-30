@@ -2541,8 +2541,8 @@ def detected_mcp_clients():
 def resolve_options(args, env):
     """Every install option as {key: {"value", "source", "recommended", "default", "choices"}}.
 
-    source: "flag" (given on the command line), "kept" (from the existing install), "recommended" (--recommended,
-    or picked in the questions) or "default".
+    source: "flag" (given on the command line), "recommended" (--recommended), "kept" (from the existing install)
+    or "default", in that order of precedence.
     """
     import i18n
     import recommend
@@ -2553,10 +2553,10 @@ def resolve_options(args, env):
     def put(key, flag_value, kept, recommended, default, choices):
         if flag_value is not None:
             value, source = flag_value, "flag"
-        elif kept is not None:
-            value, source = kept, "kept"
         elif args.recommended:
             value, source = recommended, "recommended"
+        elif kept is not None:
+            value, source = kept, "kept"
         else:
             value, source = default, "default"
         options[key] = {"value": value, "source": source, "recommended": recommended, "default": default,

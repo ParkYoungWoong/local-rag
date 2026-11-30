@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/insta
 | 옵션 | 값 | 기본 |
 | --- | --- | --- |
 | `--yes` | 묻지 않고 설치 | 없으면 터미널에서는 질문, AI 도구에서는 계획만 보여 줌 |
-| `--recommended` | 지정하지 않은 옵션은 모두 추천값을 씀 | 기본값 |
+| `--recommended` | 지정하지 않은 옵션은 모두 추천값을 씀(예전 설치의 값보다 우선) | 기본값 |
 | `--plan`, `--json` | 계획만 보여 줌(`--json`은 스크립트와 AI 도구용 JSON) | |
 | `--lang` | `en`, `ko` | 시스템 언어 |
 | `--docs` | `ko`, `en`, `multilingual`: 추천에 쓰는 문서 언어 | 한글이면 `ko`, 아니면 `multilingual` |
