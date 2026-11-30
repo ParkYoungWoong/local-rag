@@ -188,6 +188,7 @@ local-rag mcp-config claude-desktop --write
 
 - local-rag가 설치된, 인터넷이 되는 PC. 이 PC의 운영체제와 상관없이 Windows, macOS, Linux용 반입 파일을 만들 수 있습니다.
 - 반입 파일을 담을 외장 드라이브. 기본 모델을 넣으면 Windows용은 약 2.5GB(Ollama 설치 파일만 1.9GB), macOS용은 약 1GB입니다. 다른 모델은 하나에 0.05에서 5GB가 더 듭니다(`local-rag models`에서 크기 확인).
+- 준비하는 PC에도 같은 만큼의 여유 공간. 파일을 먼저 그 PC의 `~/.local-rag/offline` 폴더에 모읍니다.
 - 사내 PC에서 동작하는 AI 도구(예: VS Code의 GitHub Copilot)와 외장 드라이브 반입 허가. 관리자 권한은 필요 없습니다. 모두 사용자 폴더에 설치됩니다.
 
 **1. 반입 파일 준비 (인터넷이 되는 PC)**

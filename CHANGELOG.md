@@ -2,6 +2,11 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 4.1.1 - 2026-12-01
+
+- A project folder where `local-rag.json` cannot be written (read-only, blocked by security software) no longer fails `index`, `move` or `sync`: the collection is ready and one line says the file was not updated.
+- `local-rag sync` no longer rebuilds a collection whose entry has no `"model"` when this PC's default model differs; the default is used only to create it.
+
 ## 4.1.0 - 2026-12-01
 
 Projects carry their collections as a small `local-rag.json`, so a teammate, a server or a fresh clone gets the same collections without copying indexes.

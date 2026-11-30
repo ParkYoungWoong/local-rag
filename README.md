@@ -188,6 +188,7 @@ A PC on a closed company network cannot download local-rag, Ollama or models. So
 
 - A PC with internet access and local-rag installed. It can prepare a bundle for Windows, macOS or Linux, whatever its own system is.
 - An external drive with room for the bundle: with the default model, about 2.5GB for Windows (the Ollama installer alone is 1.9GB) and about 1GB for macOS. Each other model adds 0.05 to 5GB (`local-rag models` shows the sizes).
+- Free space on the preparing PC as well: the files are collected in its `~/.local-rag/offline` folder first.
 - On the company PC: an AI tool that works there (for example GitHub Copilot in VS Code), and permission to bring an external drive. Administrator rights are not needed; everything goes into your user folder.
 
 **1. Prepare the bundle (PC with internet)**

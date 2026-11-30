@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "4.1.0"
+TOOL_VERSION = "4.1.1"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -323,6 +323,15 @@ def set_collection_id(name, value):
             update_metadata(connection, "id", value)
     finally:
         connection.close()
+
+
+def record_quietly(name):
+    """record_in_project, but a project file that cannot be written never fails the command: the collection is ready."""
+    try:
+        record_in_project(name)
+    except OSError as error:
+        print(tr("local-rag.json was not written ({error}). The collection is ready; only the project file was not "
+                 "updated.", error=error))
 
 
 def record_in_project(name):
@@ -1326,7 +1335,7 @@ def command_index(args, config):
     changed_settings = any(value is not None for value in (args.desc, args.model, args.ext, args.exclude,
                                                             args.auto_refresh))
     if not args.dry_run and not args.no_project_file and (args.path or changed_settings):
-        record_in_project(args.name)
+        record_quietly(args.name)
 
 
 def command_move(args, config):
@@ -1385,7 +1394,7 @@ def command_move(args, config):
             raise
         print(tr("Source folder changed. {count} files with the same content are kept as they are.", count=len(matched)))
         if metadata.get("id") and not args.no_project_file:
-            record_in_project(args.name)
+            record_quietly(args.name)
         if changed or added or missing:
             print(tr("Update the rest ({changed} changed, {added} new, {missing} missing) with `local-rag index --name {name}`. "
                      "If auto refresh is on, the next search also picks them up.",
@@ -1411,6 +1420,10 @@ def sync_index_options(raw, ext_default):
     return options
 
 
+def current_model(name):
+    return collection_model(name) if name else None
+
+
 def command_sync(args, config):
     """Make the collections listed in the project's local-rag.json on this PC: create missing ones, connect ones whose
     project moved, rebuild ones made with another model, and pick up changed files."""
@@ -1430,7 +1443,7 @@ def command_sync(args, config):
         try:
             name = validate_name(str(raw.get("name") or ""))
             folder = project.entry_folder(found, raw)
-            model = normalize_model(str(raw.get("model") or "")) or config["embed_model"]
+            model = normalize_model(str(raw.get("model") or ""))
         except (RagError, project.ProjectFileError) as error:
             print(f"[fail] {raw.get('name') or '?'}: {error}")
             failed += 1
@@ -1451,7 +1464,8 @@ def command_sync(args, config):
     pulled = set()
     for item in actions:
         entry, action, current = item["entry"], item["action"], item["collection"]
-        name, folder, model = entry["name"], entry["folder"], entry["model"]
+        name, folder = entry["name"], entry["folder"]
+        model = entry["model"] or (config["embed_model"] if action == "create" else current_model(current))
         if action == "folder-missing":
             print(f"[warn] " + tr("{name}: the folder {folder} is not in this copy of the project, so it was skipped.",
                                   name=name, folder=folder))
@@ -1524,7 +1538,10 @@ def command_sync(args, config):
             written = {"id": value, **{key: item for key, item in entry["raw"].items() if key != "id"}}
             entry["raw"].clear()
             entry["raw"].update(written)
-            project.save(found, data)
+            try:
+                project.save(found, data)
+            except OSError as error:
+                print("[warn] " + tr("{name}: could not add the id to local-rag.json ({error}).", name=name, error=error))
         if target != name:
             print(f"[warn] " + tr("{name}: on this PC the collection is called '{other}'. Scripts that use the name "
                                   "from local-rag.json will not find it here.", name=name, other=target))
