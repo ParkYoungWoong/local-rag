@@ -115,6 +115,9 @@ function Get-LocalRagSetup {
 
 # 4. Run the installer with the same options. The Python process writes straight to this console, so questions work.
 $LocalRagExit = 1
+# Under `irm ... | iex` this runs in the user's own session: put the variables back afterwards.
+$LocalRagSaved = @{}
+foreach ($Name in 'LOCAL_RAG_HOME', 'PYTHONUTF8', 'LOCAL_RAG_RERUN') { $LocalRagSaved[$Name] = [Environment]::GetEnvironmentVariable($Name, 'Process') }
 try {
     $Setup = Get-LocalRagSetup
     $env:LOCAL_RAG_HOME = $Setup.Home
@@ -131,7 +134,10 @@ try {
     if ($Setup.Work) { Remove-Item -Recurse -Force $Setup.Work -ErrorAction SilentlyContinue }
 } catch {
     [Console]::Error.WriteLine("[local-rag] error: $($_.Exception.Message)")
+} finally {
+    foreach ($Name in $LocalRagSaved.Keys) { [Environment]::SetEnvironmentVariable($Name, $LocalRagSaved[$Name], 'Process') }
 }
 if ($PSCommandPath) { exit $LocalRagExit }
-# Run through `irm ... | iex`: keep the user's window open and only report the result.
+# Run through `irm ... | iex`: keep the user's window open, but report a failure so `powershell -Command` exits non-zero.
 $global:LASTEXITCODE = $LocalRagExit
+if ($LocalRagExit -ne 0) { Write-Error "local-rag install ended with exit code $LocalRagExit" }

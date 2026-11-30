@@ -6,6 +6,7 @@ search and list_collections. Creating or changing collections stays with the `lo
 Also writes the server entry into MCP client settings (`local-rag mcp-config`).
 """
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -116,7 +117,7 @@ def handle(message):
         return None  # notifications (initialized, cancelled) need no answer
     if method == "initialize":
         asked = params.get("protocolVersion")
-        version = asked if isinstance(asked, str) and asked >= "2024-11-05" else KNOWN_PROTOCOLS[0]
+        version = asked if asked in KNOWN_PROTOCOLS else KNOWN_PROTOCOLS[0]
         cli = _cli()
         return {"jsonrpc": "2.0", "id": message_id, "result": {
             "protocolVersion": version,
@@ -225,7 +226,18 @@ def snippet(client, home):
     return json.dumps({key: {SERVER_NAME: value}}, indent=2)
 
 
+def backup_name(path):
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    return f"{path.parent.name.replace(' ', '-')}-{path.name}-{stamp}"
+
+
+def claude_command():
+    """The claude executable (npm installs claude.cmd on Windows, which subprocess finds only by its full path)."""
+    return shutil.which("claude") or "claude"
+
+
 def write_json_settings(path, key, entry, backup_dir):
+    path = path.resolve() if path.exists() else path  # keep a symlinked settings file (dotfiles) a symlink
     data = {}
     if path.exists():
         text = path.read_text(encoding="utf-8")
@@ -238,7 +250,7 @@ def write_json_settings(path, key, entry, backup_dir):
         if data.get(key, {}).get(SERVER_NAME) == entry:
             return False
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, Path(backup_dir) / f"{path.parent.name}-{path.name}")
+        shutil.copyfile(path, Path(backup_dir) / backup_name(path))
     data.setdefault(key, {})[SERVER_NAME] = entry
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
@@ -247,14 +259,18 @@ def write_json_settings(path, key, entry, backup_dir):
     return True
 
 
-def remove_json_settings(path, key):
+def remove_json_settings(path, key, backup_dir=None):
     if not path or not path.exists():
         return False
+    path = path.resolve()
     try:
         data = json.loads(path.read_text(encoding="utf-8") or "{}")
     except ValueError:
         return False
     if isinstance(data, dict) and isinstance(data.get(key), dict) and SERVER_NAME in data[key]:
+        if backup_dir:
+            Path(backup_dir).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, Path(backup_dir) / backup_name(path))
         del data[key][SERVER_NAME]
         path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return True
@@ -278,7 +294,8 @@ def write_toml_settings(path, entry, backup_dir):
         return False
     if path.exists():
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(path, Path(backup_dir) / "codex-config.toml")
+        shutil.copyfile(path, Path(backup_dir) / backup_name(path))
+        path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(new_text, encoding="utf-8")
     return True
@@ -289,8 +306,9 @@ def register(client, home, backup_dir):
     label, path, key, _ = clients()[client]
     entry = server_entry(home)
     if client == "claude-code":
-        command = ["claude", "mcp", "add", "--scope", "user", SERVER_NAME, "--", entry["command"], entry["args"][0], "mcp"]
-        subprocess.run(["claude", "mcp", "remove", "--scope", "user", SERVER_NAME], capture_output=True, timeout=60)
+        claude = claude_command()
+        command = [claude, "mcp", "add", "--scope", "user", SERVER_NAME, "--", entry["command"], entry["args"][0], "mcp"]
+        subprocess.run([claude, "mcp", "remove", "--scope", "user", SERVER_NAME], capture_output=True, timeout=60)
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
             raise ValueError((result.stderr or result.stdout).strip()[:300])
@@ -302,12 +320,15 @@ def register(client, home, backup_dir):
     return tr("{label}: {path} ({state})", label=label, path=path, state=tr("added") if changed else tr("already there"))
 
 
-def unregister(client):
+def unregister(client, backup_dir=None):
     label, path, key, _ = clients()[client]
     if client == "claude-code":
         if shutil.which("claude"):
-            result = subprocess.run(["claude", "mcp", "remove", "--scope", "user", SERVER_NAME], capture_output=True,
-                                    timeout=60)
+            try:
+                result = subprocess.run([claude_command(), "mcp", "remove", "--scope", "user", SERVER_NAME],
+                                        capture_output=True, timeout=60)
+            except (OSError, subprocess.SubprocessError):
+                return False
             return result.returncode == 0
         return False
     if client == "codex":
@@ -326,7 +347,7 @@ def unregister(client):
             path.write_text(new_text, encoding="utf-8")
             return True
         return False
-    return remove_json_settings(path, key)
+    return remove_json_settings(path, key, backup_dir)
 
 
 def registered(client, home):

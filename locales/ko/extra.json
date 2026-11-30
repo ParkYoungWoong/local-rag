@@ -169,5 +169,8 @@
   "not needed (the models come from an OpenAI-compatible server)": "필요 없음(모델을 OpenAI 호환 서버가 제공)",
   "{model}: served by {url}": "{model}: {url}에서 제공",
   "URL of an OpenAI-compatible embedding server, for models named openai:<name> (default https://api.openai.com/v1)": "openai:<이름> 모델에 쓰는 OpenAI 호환 임베딩 서버 주소(기본 https://api.openai.com/v1)",
-  "environment variable that holds its API key (default OPENAI_API_KEY)": "그 서버의 API 키가 든 환경 변수(기본 OPENAI_API_KEY)"
+  "environment variable that holds its API key (default OPENAI_API_KEY)": "그 서버의 API 키가 든 환경 변수(기본 OPENAI_API_KEY)",
+  "{path} already holds other files, so local-rag is not installed there. Choose an empty folder or a new folder name with --home.": "{path}에는 이미 다른 파일이 있어 local-rag를 설치하지 않았습니다. 빈 폴더나 새 폴더 이름을 --home으로 지정하세요.",
+  "Ollama runs as a system service on this PC and keeps its models in {folder}, which needs administrator rights. Copy the model files with `sudo cp -r \"{source}/.\" {folder}/` and `sudo chown -R ollama:ollama {folder}`, then run the same command again.": "이 PC의 Ollama는 시스템 서비스로 돌고 모델을 {folder}에 두며, 이 폴더는 관리자 권한이 필요합니다. `sudo cp -r \"{source}/.\" {folder}/`와 `sudo chown -R ollama:ollama {folder}`로 모델 파일을 복사한 뒤 같은 명령을 다시 실행하세요.",
+  "44. Install refuses a folder that already holds other files (an empty or local-rag folder is fine)": "44. 다른 파일이 든 폴더에는 설치하지 않음(빈 폴더나 local-rag 폴더는 됨)"
 }

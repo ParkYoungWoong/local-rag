@@ -63,11 +63,15 @@ def load(path, data=None):
     return reader(path, data)
 
 
-def decode_text(data):
-    for encoding in ("utf-8-sig", "cp949", "utf-16"):
+def decode_text(data, declared=None):
+    """Text in UTF-8 (with or without BOM), UTF-16 with a BOM, a declared charset, or CP949 (older Korean files)."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    encodings = ["utf-8-sig"] + ([declared] if declared else []) + ["cp949"]
+    for encoding in encodings:
         try:
             return data.decode(encoding)
-        except UnicodeDecodeError:
+        except (UnicodeDecodeError, LookupError):
             continue
     return data.decode("utf-8", errors="replace")
 
@@ -120,6 +124,14 @@ def read_docx(path, data):
     body = parse_xml(archive, "word/document.xml").find(f"{W}body")
     if body is None:
         return ""
+    # Localized Word names heading styles by number ("1", "21"); the real name and outline level are in styles.xml.
+    styles = {}
+    if "word/styles.xml" in archive.namelist():
+        for style in parse_xml(archive, "word/styles.xml").iter(f"{W}style"):
+            name = style.find(f"{W}name")
+            outline = style.find(f"{W}pPr/{W}outlineLvl")
+            styles[style.get(f"{W}styleId") or ""] = ((name.get(f"{W}val") if name is not None else "") or "",
+                                                      outline.get(f"{W}val") if outline is not None else None)
     lines = []
 
     def paragraph_text(paragraph):
@@ -136,17 +148,32 @@ def read_docx(path, data):
     def heading_level(paragraph):
         style = paragraph.find(f"{W}pPr/{W}pStyle")
         value = (style.get(f"{W}val") if style is not None else "") or ""
-        if value.lower() == "title":
-            return 1
-        match = re.match(r"(?i)heading\s*([1-6])$", value) or re.match(r"(?i)제목\s*([1-6])$", value)
-        if match:
-            return min(int(match.group(1)), 3)
+        name, style_outline = styles.get(value, ("", None))
+        for candidate in (value, name):
+            if candidate.lower() == "title":
+                return 1
+            match = re.match(r"(?i)heading\s*([1-6])$", candidate) or re.match(r"(?i)제목\s*([1-6])$", candidate)
+            if match:
+                return min(int(match.group(1)), 3)
         outline = paragraph.find(f"{W}pPr/{W}outlineLvl")
-        if outline is not None and (outline.get(f"{W}val") or "").isdigit():
-            return min(int(outline.get(f"{W}val")) + 1, 3)
+        level = outline.get(f"{W}val") if outline is not None else style_outline
+        if level is not None and str(level).isdigit() and int(level) < 9:
+            return min(int(level) + 1, 3)
         return 0
 
-    for child in body:
+    def blocks(parent):
+        """Paragraphs and tables in order, including those inside content controls (w:sdt) and custom XML."""
+        for child in parent:
+            if child.tag == f"{W}sdt":
+                content = child.find(f"{W}sdtContent")
+                if content is not None:
+                    yield from blocks(content)
+            elif child.tag == f"{W}customXml":
+                yield from blocks(child)
+            else:
+                yield child
+
+    for child in blocks(body):
         if child.tag == f"{W}p":
             text = paragraph_text(child)
             if not text:
@@ -232,6 +259,19 @@ def read_xlsx(path, data):
     return clean_lines(lines)
 
 
+def hwpx_text(node):
+    """Text of an hp:t element. It is mixed content: line breaks and tabs are child elements with text after them."""
+    parts = [node.text or ""]
+    for child in node:
+        name = child.tag.rsplit("}", 1)[-1]
+        if name == "lineBreak":
+            parts.append("\n")
+        elif name == "tab":
+            parts.append("\t")
+        parts.append(child.tail or "")
+    return "".join(parts)
+
+
 def read_hwpx(path, data):
     archive = open_zip(path, data)
     sections = numbered(archive.namelist(), r"Contents/section(\d+)\.xml")
@@ -243,7 +283,7 @@ def read_hwpx(path, data):
         for paragraph in root.iter():
             if not paragraph.tag.endswith("}p"):
                 continue
-            text = "".join(node.text or "" for node in paragraph.iter() if node.tag.endswith("}t")).strip()
+            text = "".join(hwpx_text(node) for node in paragraph.iter() if node.tag.endswith("}t")).strip()
             # Nested paragraphs (inside tables) are visited again on their own, so only keep leaf paragraphs.
             if text and not any(child.tag.endswith("}p") for child in paragraph.iter() if child is not paragraph):
                 lines.append(text)
@@ -297,8 +337,10 @@ class _HtmlText(html.parser.HTMLParser):
 
 
 def read_html(path, data):
+    match = re.search(rb"<meta[^>]+charset=[\"']?([A-Za-z0-9_-]+)", data[:4096], re.I)
+    declared = match.group(1).decode("ascii", errors="ignore").lower() if match else None
     parser = _HtmlText()
-    parser.feed(decode_text(data))
+    parser.feed(decode_text(data, declared))
     parser.flush()
     return clean_lines(line.strip(" |") if " | " in line else line for line in parser.lines)
 

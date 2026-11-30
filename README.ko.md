@@ -22,8 +22,8 @@ Claude Code, GitHub Copilot(Agent 모드), Codex, Gemini CLI에 아래 내용을
 
 ```text
 https://github.com/ParkYoungWoong/local-rag 의 local-rag를 설치해 줘.
-macOS나 Linux는 curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh
-Windows는 PowerShell에서 irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1 | iex
+macOS나 Linux는 curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh -s -- --plan
+Windows는 PowerShell에서 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1))) --plan
 를 실행하고, 나오는 설치 계획을 보여 준 뒤 내가 고른 옵션으로 설치해 줘.
 ```
 

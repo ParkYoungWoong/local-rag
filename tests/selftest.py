@@ -374,7 +374,10 @@ def library_checks(base):
         '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>출장 규정</w:t></w:r></w:p>'
         '<w:p><w:r><w:t>국내 출장 일비는 하루 3만 원입니다.</w:t></w:r></w:p>'
         '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>구분</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>금액</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
-        '</w:body></w:document>')})
+        '<w:p><w:pPr><w:pStyle w:val="21"/></w:pPr><w:r><w:t>숙박</w:t></w:r></w:p>'
+        '<w:sdt><w:sdtContent><w:p><w:r><w:t>양식 안의 글</w:t></w:r></w:p></w:sdtContent></w:sdt>'
+        '</w:body></w:document>'),
+        "word/styles.xml": f'<w:styles {w}><w:style w:styleId="21"><w:name w:val="heading 2"/></w:style></w:styles>'})
     a = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
     pns = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
     pptx = make_zip(folder / "b.pptx", {
@@ -386,7 +389,7 @@ def library_checks(base):
         "xl/sharedStrings.xml": f'<sst {s}><si><t>Item</t></si><si><t>Cost</t></si></sst>',
         "xl/worksheets/sheet1.xml": f'<worksheet {s}><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row><row><c t="inlineStr"><is><t>Laptop</t></is></c><c><v>1200</v></c></row></sheetData></worksheet>'})
     hp = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"'
-    hwpx = make_zip(folder / "d.hwpx", {"Contents/section0.xml": f'<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" {hp}><hp:p><hp:run><hp:t>연차는 11일입니다.</hp:t></hp:run></hp:p></hs:sec>'})
+    hwpx = make_zip(folder / "d.hwpx", {"Contents/section0.xml": f'<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" {hp}><hp:p><hp:run><hp:t>연차는 11일입니다.<hp:lineBreak/>반차는 오전<hp:tab/>오후</hp:t></hp:run></hp:p></hs:sec>'})
     html = "<html><head><style>p{}</style><script>x=1</script></head><body><h2>Remote work</h2><p>Up to 2 days a week.</p></body></html>".encode()
     bomb = make_zip(folder / "e.docx", {"word/document.xml": '<!DOCTYPE x [<!ENTITY a "aaaa">]><w:document/>'})
     texts = {}
@@ -402,6 +405,7 @@ def library_checks(base):
         refused = True
     check(tr("35. Documents: .docx, .pptx, .xlsx, .hwpx and .html become text with headings; a DTD is refused"),
           texts["a.docx"].startswith("# 출장 규정") and "3만 원" in texts["a.docx"] and "구분 | 금액" in texts["a.docx"]
+          and "## 숙박" in texts["a.docx"] and "양식 안의 글" in texts["a.docx"] and "반차는 오전\t오후" in texts["d.hwpx"]
           and texts["b.pptx"].index("# Slide 1: Battery") < texts["b.pptx"].index("# Slide 2: Second")
           and "Charge for 3 hours." in texts["b.pptx"] and "# Budget" in texts["c.xlsx"] and "Laptop | 1200" in texts["c.xlsx"]
           and "연차는 11일입니다." in texts["d.hwpx"] and "## Remote work" in texts["f.html"] and "x=1" not in texts["f.html"]
@@ -468,6 +472,19 @@ def library_checks(base):
           and found == [expected_folder, "/old/kit"], f"{found} {initialize} {unknown}")
 
 
+def install_folder_checks(base):
+    empty = base / "home-empty"
+    empty.mkdir()
+    other = base / "home-project"
+    (other / "docs").mkdir(parents=True)
+    (other / "README.md").write_text("mine", encoding="utf-8")
+    portable_only = base / "home-python"
+    (portable_only / "python").mkdir(parents=True)
+    check(tr("44. Install refuses a folder that already holds other files (an empty or local-rag folder is fine)"),
+          not kit.foreign_folder(empty) and kit.foreign_folder(other) and not kit.foreign_folder(portable_only)
+          and not kit.foreign_folder(KIT) and not kit.foreign_folder(base / "missing"))
+
+
 def _load_error(loaders, name, data):
     try:
         loaders.load(name, data)
@@ -522,6 +539,7 @@ def main():
             job_checks(base)
         pure_checks(base)
         library_checks(base)
+        install_folder_checks(base)
     finally:
         shutil.rmtree(base, ignore_errors=True)
     failed = RESULTS.count(False)

@@ -22,8 +22,8 @@ Paste this into Claude Code, GitHub Copilot (agent mode), Codex or Gemini CLI:
 
 ```text
 Install local-rag from https://github.com/ParkYoungWoong/local-rag.
-On macOS or Linux run: curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh
-On Windows run in PowerShell: irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1 | iex
+On macOS or Linux run: curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh -s -- --plan
+On Windows run in PowerShell: & ([scriptblock]::Create((irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1))) --plan
 Show me the plan it prints, then install with the options I choose.
 ```
 

@@ -543,6 +543,9 @@ def load_text(root, record):
         record["size"] = len(data)
         record["sha256"] = hashlib.sha256(data).hexdigest()
         return None, False
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        # UTF-16 with a BOM (Notepad "Unicode", Windows PowerShell 5.1 `>`): NUL bytes are expected here.
+        data = data.decode("utf-16", errors="replace").encode("utf-8")
     if b"\0" in data[:8192]:
         return tr("binary file"), False
     try:

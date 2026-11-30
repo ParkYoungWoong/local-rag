@@ -42,9 +42,10 @@ Do not rely on a question tool (choice dialogs). Write the question in your answ
 The install scripts find a Python 3.10+ that can load SQLite extensions, or download a portable Python into `~/.local-rag/python` (no administrator rights), then run the installer. When they run without a terminal (as in AI tools) and without `--yes`, they only print the plan.
 
 1. Get the plan. It changes no settings; the only thing it may leave behind is a portable Python in `~/.local-rag/python` when the PC has no suitable Python (needed to run the installer):
-   - macOS, Linux: `sh install.sh` in this folder, or `curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh` when there is no copy.
-   - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File install.ps1` in this folder, or `irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1 | iex` when there is no copy.
-   - If local-rag is already installed: `local-rag install`.
+   - macOS, Linux: `sh install.sh --plan` in this folder, or `curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.sh | sh -s -- --plan` when there is no copy.
+   - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File install.ps1 --plan` in this folder, or `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1))) --plan` when there is no copy.
+   - If local-rag is already installed: `local-rag install --plan`.
+   - Always pass `--plan` (or `--json`): without it, a terminal that looks interactive (such as VS Code's) starts the questions meant for people and waits for typing.
    - Add `--json` for a machine-readable plan (environment, options with recommended values and choices, steps, next commands).
 2. Show the plan briefly. Point out the steps marked `[changes settings]`, the options and where they came from, the recommended model for this PC with its rough hardware needs, and that installing takes minutes to tens of minutes with a progress page in the browser. If the plan mentions the older github-copilot-local-rag kit, say that local-rag takes it over (its `rag` command, skill and rules are replaced, its collections copied, its folder left as is). Ask whether to proceed or change any option, and end your turn.
    - "Install the recommended way" means the user already agreed to the recommended values: show the plan in one or two lines and proceed with `--recommended --yes`.
