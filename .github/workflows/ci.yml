@@ -75,16 +75,21 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
+          # Windows PowerShell 5.1 reads this step's script in the ANSI code page, so it stays ASCII:
+          # the Korean question comes from the evaluation set.
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $lr = Join-Path $env:USERPROFILE '.local-rag\bin\local-rag.cmd'
           & $lr check
           & $lr index eval\ko\docs --name ci-ko --desc CI
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $env:LOCAL_RAG_LANG = 'ko'
-          & $lr search "재택근무는 일주일에 며칠까지 돼?" --name ci-ko -k 3
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          & $lr eval --set ko --json > eval.json
-          $result = (Get-Content eval.json -Raw -Encoding UTF8 | ConvertFrom-Json).results[0]
-          Write-Host "$($result.model) $($result.mrr)"
+          $question = (Get-Content eval\ko\questions.json -Raw -Encoding UTF8 | ConvertFrom-Json)[0].q
+          $found = & $lr search $question --name ci-ko -k 3 --json | Out-String | ConvertFrom-Json
+          Write-Host ($found.results | ForEach-Object { $_.path })
+          if ($LASTEXITCODE -ne 0 -or -not $found.results) { exit 1 }
+          $eval = & $lr eval --set ko --json | Out-String | ConvertFrom-Json
+          $result = $eval.results[0]
+          Write-Host ($result.model + ' ' + $result.mrr)
           if ($result.mrr -lt 0.8) { exit 1 }
           & $lr recommend
           & $lr uninstall --yes

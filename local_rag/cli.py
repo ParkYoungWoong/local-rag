@@ -1382,9 +1382,11 @@ def command_eval(args):
         models = [normalize_model(item) for item in split_values([args.models])]
     else:
         models = [load_config()["embed_model"]]
+    # With --json, progress goes to stderr so stdout stays valid JSON.
+    stream = sys.stderr if args.json else sys.stdout
     print(tr("Evaluating {models} on {sets}. Each model indexes the set into a temporary folder; your collections are "
-             "not touched.", models=", ".join(models), sets=", ".join(sets)), flush=True)
-    results = evaluate.run(sets, models, limit=args.k)
+             "not touched.", models=", ".join(models), sets=", ".join(sets)), file=stream, flush=True)
+    results = evaluate.run(sets, models, limit=args.k, on_line=lambda line: print(line, file=stream, flush=True))
     if args.json:
         print(json.dumps({"results": results}, ensure_ascii=False, indent=2))
     if args.save:
