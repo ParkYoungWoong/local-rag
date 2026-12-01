@@ -2,6 +2,12 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 4.1.2 - 2026-12-01
+
+- Installing from an offline bundle with `--recommended` recommends only among the models in the bundle, since others cannot be downloaded on a company network.
+- The skill handles "prepare an offline bundle" requests from any project, choosing models for the company PC.
+- README: the company-network guide shows what to ask the AI tool at each step, next to the commands.
+
 ## 4.1.1 - 2026-12-01
 
 - A project folder where `local-rag.json` cannot be written (read-only, blocked by security software) no longer fails `index`, `move` or `sync`: the collection is ready and one line says the file was not updated.

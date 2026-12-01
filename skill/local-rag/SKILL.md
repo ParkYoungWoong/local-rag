@@ -120,6 +120,15 @@ Examples: "check local RAG", "local-rag seems broken"
 
 Run `local-rag check`. Do the `next:` steps of `[fail]` and `[warn]` lines that a command can do, check again, and report only the result and what is left.
 
+## 9. Prepare for a PC without internet
+
+Examples: "prepare an offline bundle on the E drive for a company Windows PC", "사내망 PC에 가져갈 반입 파일을 E 드라이브에 준비해 줘"
+
+1. Ask in one go only for what the request did not say: the external drive or folder (for example `E:\` or `/Volumes/<name>`), the company PC's system (`windows`, `mac`, `linux`; default windows), the models, and whether to carry this PC's indexes (default no: they hold pieces of the documents, so the user must check the company's rules).
+   - Choose models for the company PC, not this one. If the user gave its memory and GPU, pick from `local-rag models` (rough hardware needs and sizes) the model that fits it best for the documents' language; otherwise use the default model. Also carry every model named in the `local-rag.json` of projects the company PC will use.
+2. Run `local-rag pack "<drive>/local-rag" --os <system> --model <a,b>` (the first model becomes the default; add `--with-indexes` only if the user asked). It is a long command: about 2.5GB for Windows with the default model.
+3. Report the folder and size, then tell the user: carry only that folder; on the company PC, open it in the AI tool and ask "install local-rag the recommended way" (the `/local-rag` skill exists there only after installing); a new version or another model comes the same way, as a new bundle installed again.
+
 ## Answer rules
 
 - End answers with the sources: collection name, file path, section title, document modified date.

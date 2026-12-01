@@ -2671,7 +2671,9 @@ def resolve_options(args, env):
     lang = options["lang"]["value"]
     docs_guess = "ko" if lang == "ko" else "multilingual"
     put("docs", args.docs, config.get("docs"), docs_guess, docs_guess, list(DOCS_CHOICES))
-    picks = recommend.recommend(env, options["docs"]["value"])
+    # With an offline bundle that carries models, recommend only among them: others cannot be downloaded there.
+    carried = offline_models()
+    picks = recommend.recommend(env, options["docs"]["value"], allow=set(carried) if carried else None)
     model_flag = normalize_model(args.model) if args.model else None
     current = install_default_model()
     kept_model = current if config.get("embed_model") else None
