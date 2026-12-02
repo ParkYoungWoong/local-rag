@@ -143,7 +143,7 @@ def end_to_end(base):
             target = nfd_copy / unicodedata.normalize("NFD", path.name)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
-    code, output = run("move", name, str(nfd_copy), "--yes")
+    code, output = run("move", name, str(nfd_copy))
     code2, dry = run("index", "--name", name, "--dry-run")
     code3, update = run("index", "--name", name)
     item = collection(run, name)

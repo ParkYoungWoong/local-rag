@@ -11,7 +11,7 @@ local-rag turns folders of documents into a local search index and lets AI tools
 - Installs per user without administrator rights: finds a suitable Python or downloads a portable one, and installs Ollama when it is missing.
 - Recommends an embedding model for your PC, with rough hardware needs and quality measured on bundled Korean and English test sets.
 - Keeps working when you edit documents (changed files are picked up at search time) or move folders.
-- Works without internet: prepare a bundle on a PC with internet access and carry it on a USB drive.
+- Works without internet: prepare a bundle on a PC with internet access and carry it on a USB drive ([how](#company-network-without-internet)).
 - Messages in English and Korean.
 
 ## Install
@@ -184,94 +184,56 @@ Creating and refreshing collections stays with the `local-rag` command or your c
 
 ## Company network without internet
 
-A PC on a closed company network cannot download local-rag, Ollama or models. So you gather everything on a PC with internet access (an offline bundle), carry it on an external drive, and install from it. Nothing is installed on the PC that prepares it.
+A company PC without internet cannot download local-rag, Ollama or models. So you put everything on a USB drive or external disk on a PC with internet access, carry it in, and install from it. The company PC never goes online for this, and no administrator rights are needed.
 
-Each step shows what to ask your AI tool and the command to run yourself. When you ask the AI, it asks for what it needs and runs the commands.
+### 1. Before you go (PC with internet)
 
-**What you need**
+1. Check the company's rules: whether you may bring a USB drive or external disk, and whether an AI tool (for example GitHub Copilot in VS Code) works on the company PC.
+2. Note the company PC's system and hardware (memory, GPU or not). It decides which model to carry.
+3. On a PC with local-rag installed, ask your AI tool. It takes minutes to tens of minutes.
 
-- A PC with internet access and local-rag installed. It can prepare a bundle for Windows, macOS or Linux, whatever its own system is.
-- An external drive with room for the bundle: with the default model, about 2.5GB for Windows (the Ollama installer alone is 1.9GB) and about 1GB for macOS. Each other model adds 0.05 to 5GB (`local-rag models` shows the sizes).
-- Free space on the preparing PC as well: the files are collected in its `~/.local-rag/offline` folder first.
-- On the company PC: an AI tool that works there (for example GitHub Copilot in VS Code), and permission to bring an external drive. Administrator rights are not needed; everything goes into your user folder.
+   ```text
+   /local-rag prepare an offline bundle on the E drive for a company Windows PC without internet.
+   The company PC has 16GB of memory and no GPU.
+   ```
 
-### 1. Prepare the bundle (PC with internet)
+   Yourself: `local-rag pack "E:\local-rag" --os windows`, adding for example `--model embeddinggemma:300m` to pick the model.
+4. The drive now has a `local-rag` folder with `README-offline.txt` inside. That folder is all you carry.
 
-With your AI tool: in any project, ask:
+### 2. What is in the folder
 
-```text
-/local-rag prepare an offline bundle on the E drive for a company Windows PC without internet.
-The company PC has 16GB of memory and no GPU. Leave the indexes out.
-```
+| Files | What for | Size (Windows) |
+| --- | --- | --- |
+| local-rag and its packages | Command, skill, install scripts, sqlite-vec, pypdf | a few MB |
+| Portable Python | Used only when the company PC has no suitable Python | about 30 to 80MB |
+| Ollama installer | Runs the embedding model | about 1.9GB |
+| Embedding model | The default, embeddinggemma:300m | about 0.6GB |
+| Total | | about 2.5GB |
 
-- The AI asks in one go for the drive, the company PC's system, the models and whether to carry indexes. Say them up front, as above, and it goes ahead.
-- Tell it the company PC's hardware (memory, GPU) and it picks models that fit that PC. If you do not know, say "use the default model"; `embeddinggemma:300m` runs on most office PCs.
-- You can name the models yourself, for example "carry embeddinggemma:300m and bge-m3:567m, with embeddinggemma as the default".
+- For macOS it is about 1GB, since Ollama is smaller there. The Linux bundle has no Ollama; install it on the company PC separately.
+- Each extra model adds 0.05 to 5GB (`local-rag models` shows the sizes).
+- The preparing PC needs the same free space: the files are gathered in `~/.local-rag/offline` first.
 
-Yourself:
+### 3. On the company PC
 
-```sh
-local-rag pack "E:\local-rag" --os windows --model embeddinggemma:300m
-```
+1. Open the `local-rag` folder in your AI tool (in VS Code, File > Open Folder). If the drive is slow, copy the folder to the PC first.
+2. Ask `install local-rag the recommended way`. The `/local-rag` skill does not exist yet, so ask with this folder open. Yourself: run `powershell -ExecutionPolicy Bypass -File install.ps1` in the folder (`sh install.sh` on macOS and Linux).
+3. Installing takes minutes to about 20 minutes: it sets up Python, installs Ollama, copies the models, registers the command and skill, and runs a self-test. Keep about 10GB free on the company PC.
+4. Fully quit and reopen the AI tool; the `/local-rag` skill appears. Check with `/local-rag check`.
+5. Open a project with documents and ask `/local-rag index the docs folder`. For a project that has a `local-rag.json`, ask `/local-rag set up the RAG of this project`.
+6. Once installed, the carried folder can be deleted; keep it if you may install again.
 
-- `--os`: the company PC's system: `windows`, `mac` or `linux` (several separated by commas).
-- `--model`: the models to carry; the first becomes the default.
+Without an AI tool on the company PC, local-rag still works: install with the script above, then find documents in a terminal with `local-rag index docs` and `local-rag search "question"`. Writing an answer is the AI's part, so you read the passages it finds yourself.
 
-Either way it downloads everything, copies it to the drive, checks each file and writes a guide file (`README-offline.txt`) into the folder. It takes minutes to tens of minutes.
+### Updating later
 
-### 2. Carry only that folder
-
-Take the `local-rag` folder on the drive as it is. It holds the program, a portable Python (used only when the company PC has no suitable Python), the Ollama installer and the models. Check your company's rules for external drives first.
-
-### 3. Install on the company PC
-
-With your AI tool: open the `local-rag` folder you brought in the AI tool (in VS Code, File > Open Folder), then ask:
-
-```text
-install local-rag the recommended way
-```
-
-- The `/local-rag` skill does not exist yet before installing, so open that folder first. Its `AGENTS.md` tells the AI how to install.
-- To decide each option, ask "install local-rag" instead: the AI shows the plan and asks what to change.
-- It installs into `~/.local-rag` without going online and runs a self-test at the end. Afterwards, fully quit and reopen the AI tool so the `/local-rag` skill shows up.
-
-Yourself, in that folder:
-
-```sh
-powershell -ExecutionPolicy Bypass -File install.ps1   # Windows
-sh install.sh                                          # macOS, Linux
-```
-
-### 4. Make collections on the company PC
-
-Index the company documents on the company PC. Open the project with the documents in your AI tool and ask:
-
-```text
-/local-rag index the docs folder
-```
-
-For a project that has a `local-rag.json` (made on another PC), ask the following. The models named in the file must be in the bundle.
-
-```text
-/local-rag set up the RAG of this project
-```
-
-Yourself: `local-rag index docs --desc "Team handbook"` or `local-rag sync`.
-
-### Later
-
-- A new version or another model: do step 1 again, open the new folder on the company PC and ask to install again. Settings and collections stay. `local-rag update` needs internet, so it is not used on the company PC.
-  - On the internet PC: `/local-rag prepare a new offline bundle on the E drive with every model the company PC uses`
-  - On the company PC, with the new folder open: `install local-rag again from this folder, keeping the settings`
-- Collections are not carried by default. `--with-indexes` ("include the indexes") copies this PC's collections too, but they contain pieces of the documents, so check your company's rules first; making them on the company PC is usually the right way.
+`local-rag update` needs internet, so on the company PC you update with a new bundle: prepare it on the internet PC (with every model the company PC uses), open the new folder on the company PC and ask `install local-rag again from this folder`. Settings and collections stay.
 
 ### If something goes wrong
 
-- First ask your AI tool `/local-rag check` (before installing, open the bundle folder and ask "check local-rag"). The AI fixes what a command can fix and tells you only what a person must do.
-- Security software blocks the Ollama installer or the scripts: ask IT to allow Ollama and the bundle folder.
-- Linux: the bundle has no Ollama for Linux. Install Ollama with IT's help (https://ollama.com/download), then install local-rag from the bundle.
+- Security software blocks the Ollama installer or the scripts: ask IT to allow them.
 - If the company network reaches the internet through a proxy, the normal install may work without a bundle. Set `HTTPS_PROXY` first; do not turn off certificate checks.
-- The AI tool on the company PC still needs its own service (GitHub Copilot and so on). local-rag itself never goes online there.
+- Collections are not carried by default: they hold pieces of the documents, so make them on the company PC.
 
 ## Update, check, uninstall
 

@@ -30,7 +30,6 @@
   "install again even when the latest version is already installed": "최신 버전이 이미 설치돼 있어도 다시 설치",
   "systems of the PCs to install on, separated by commas: windows, mac, linux (default {default})": "설치할 PC의 운영체제, 쉼표로 구분: windows, mac, linux(기본 {default})",
   "folder on the external drive, such as E:\\local-rag": "외장 드라이브의 폴더, 예: E:\\local-rag",
-  "folder to copy to": "복사할 폴더",
   "document folder (leave it out and give --name to refresh one collection, or give neither to refresh the current project's)": "문서 폴더(생략하고 --name을 주면 그 컬렉션을, 둘 다 생략하면 지금 프로젝트의 컬렉션을 갱신)",
   "collection to search, or its folder name in this project (default: the current project's collections)": "검색할 컬렉션, 또는 이 프로젝트 안의 폴더 이름(기본: 지금 프로젝트의 컬렉션)",
   "search every collection on this PC": "이 PC의 모든 컬렉션에서 검색",

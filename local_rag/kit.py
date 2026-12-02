@@ -5,13 +5,10 @@ Uses only the standard library, so any Python on this PC can run it.
 People do not run it by hand: AI tools (Copilot, Claude Code, Codex, etc.) run it following AGENTS.md.
 
   local-rag check                              check the installation on this PC
-  local-rag install                            only show the install plan (changes nothing)
+  local-rag install                            questions in a terminal, otherwise only the plan (changes nothing)
   local-rag install --yes                      install
-  local-rag prepare [--os windows,mac]
-                                               download an offline bundle (on a PC with internet access)
-  local-rag copy-to <folder> [--with-indexes]
-                                               copy for an offline bundle, or from an external drive to the home folder
-  local-rag uninstall [--yes]                  remove PATH, RAG_HOME and skills (keeps Ollama, models, indexes)
+  local-rag pack <drive folder> [--os windows] prepare an offline bundle (on a PC with internet access)
+  local-rag uninstall [--plan | --yes]         remove the command, skills and MCP entries (keeps Ollama, models, indexes)
 """
 import argparse
 import datetime
@@ -1975,24 +1972,6 @@ def gather_offline(targets, models):
     return sum(item["size"] for item in files)
 
 
-def command_prepare(args):
-    targets, models = prepare_targets(args.os), prepare_models(args.model)
-    begin(tr("Download local-rag offline bundle files"),
-          [tr("sqlite-vec installer"), tr("Ollama and Python installers"), tr("Embedding model")], args)
-    try:
-        total = gather_offline(targets, models)
-    except BaseException as error:
-        end(False, str(error) if isinstance(error, KitError) else tr("Stopped partway."))
-        raise
-    size = f"{total / 1024 ** 3:.2f}"
-    end(True, tr("Gathered the offline bundle files ({size}GB).", size=size))
-    say("")
-    say(tr("Gathered all offline bundle files: {folder} ({size}GB in total)", folder=OFFLINE, size=size))
-    say(tr("Now copy it to an external drive. Ask your AI tool something like 'copy it to drive E for an offline "
-           "bundle'."))
-    return 0
-
-
 # ---------------------------------------------------------------------------
 # Copying
 # ---------------------------------------------------------------------------
@@ -2049,18 +2028,6 @@ def copy_kit(destination, with_indexes, targets=None):
                           size=f"{need / 1024 ** 3:.1f}"))
     note(tr("Copying: {source} -> {destination}", source=KIT, destination=destination))
     return copy_tree(KIT, destination, with_indexes, targets)
-
-
-def command_copy_to(args):
-    destination = copy_destination(args.destination)
-    if args.with_indexes:
-        say(tr("Indexes are copied too. Indexes contain pieces of document text, so check your rules for taking data out."))
-    copied, total = copy_kit(destination, args.with_indexes)
-    say(tr("Copied files: {count} ({size}GB). The virtual environment (.venv) and PC settings (config.json) were not "
-           "copied.", count=copied, size=f"{total / 1024 ** 3:.2f}"))
-    say(tr("To install from the copied folder: {command}",
-           command=command_line(sys.executable, destination / "local_rag" / "cli.py", "install")))
-    return 0
 
 
 def guide_file_name():
@@ -3457,8 +3424,7 @@ def recommend_env():
 
 def job_titles():
     return {"install": tr("Install local-rag"), "add-model": tr("Download an embedding model"),
-            "prepare": tr("Download offline bundle files"), "pack": tr("Prepare an offline bundle"),
-            "copy-to": tr("Copy the install folder")}
+            "pack": tr("Prepare an offline bundle")}
 
 
 def run_job(args, work):
@@ -3512,7 +3478,6 @@ def build_parser():
     approve.add_argument("--auto-approve", action="store_true", help=tr("add auto-approve rules for read-only commands"))
     approve.add_argument("--no-auto-approve", dest="no_auto_approve", action="store_true",
                          help=tr("do not add auto-approve rules"))
-    approve.add_argument("--no-vscode", dest="no_auto_approve", action="store_true", help=argparse.SUPPRESS)  # old name
     install.add_argument("--mcp", help=tr("MCP apps to register, separated by commas, or none: claude-desktop, cursor, "
                                           "vscode, gemini, codex, claude-code"))
     more = helptext.advanced(install)
@@ -3528,7 +3493,6 @@ def build_parser():
     update.add_argument("--force", action="store_true", help=tr("install again even when the latest version is already "
                                                                 "installed"))
     update.add_argument("--no-browser", action="store_true", help=no_browser)
-    update.add_argument("--yes", "-y", action="store_true", help=argparse.SUPPRESS)  # accepted; update runs without it
     update.add_argument("--branch", help=argparse.SUPPRESS)  # another branch of the repository (development)
 
     uninstall = command("uninstall", tr("remove local-rag from this PC"))
@@ -3560,16 +3524,6 @@ def build_parser():
     more.add_argument("--with-indexes", action="store_true", help=with_indexes)
     more.add_argument("--no-browser", action="store_true", help=no_browser)
 
-    # Parts of pack, kept for scripts: collect the files only, or copy the install folder only.
-    default_os = "windows," + current_os() if current_os() != "windows" else "windows"
-    prepare = command("prepare", tr("download offline bundle files"))
-    prepare.add_argument("--os", default=default_os, help=tr("systems of the PCs to install on, separated by commas: "
-                                                             "windows, mac, linux (default {default})", default=default_os))
-    prepare.add_argument("--model", help=carry_models)
-    prepare.add_argument("--no-browser", action="store_true", help=no_browser)
-    copy = command("copy-to", tr("copy the install folder"))
-    copy.add_argument("destination", help=tr("folder to copy to"))
-    copy.add_argument("--with-indexes", action="store_true", help=with_indexes)
     add_model = command("add-model", tr("download a model (uses the offline bundle file if there is one)"))
     add_model.add_argument("model", help=tr("model name, such as embeddinggemma:300m"))
     add_model.add_argument("--default", action="store_true", help=tr("make it the default model"))
@@ -3590,8 +3544,8 @@ def main(argv=None):
           and not (SOURCE / "config.json").exists() and (default_home() / "config.json").exists()):
         # Run from a downloaded copy (not installed): check, models, update and uninstall look at the install folder.
         use_home(default_home())
-    handlers = {"check": command_check, "install": command_install, "prepare": command_prepare, "pack": command_pack,
-                "copy-to": command_copy_to, "uninstall": command_uninstall, "add-model": command_add_model,
+    handlers = {"check": command_check, "install": command_install, "pack": command_pack,
+                "uninstall": command_uninstall, "add-model": command_add_model,
                 "models": command_models, "recommend": command_recommend, "mcp-config": command_mcp_config,
                 "update": command_update}
 

@@ -146,11 +146,11 @@ Before installing, run the same commands with `python3 local_rag/cli.py ...` fro
 | `uninstall` | Removes the PATH entry, `LOCAL_RAG_HOME`, the launcher, the skills and the MCP entries. Ollama, models, the install folder with its collections and the auto-approve rules stay. Asks first like `remove` |
 | `recommend` | Detects the CPU, memory, GPU, disk and Ollama version and recommends a model for the documents' language, with alternatives and rough hardware needs |
 | `mcp-config` | Shows the MCP server entry for Claude Desktop, Cursor, VS Code, Gemini CLI, Codex or Claude Code; `--write` adds it |
-| `pack` | Prepares an offline bundle in one go: downloads the files, copies them to the external drive (without other systems' installers), verifies sizes and models, writes a guide file. Its two parts still work alone for scripts: `prepare` (collect the files in `offline/`) and `copy-to <folder>` (copy local-rag without `.venv`, `config.json` and indexes) |
+| `pack` | Prepares an offline bundle in one go: downloads the files, copies them to the external drive (without other systems' installers), verifies sizes and models, writes a guide file. |
 
 What install does, in order: copies the program into the install folder (`~/.local-rag`), creates the virtual environment with sqlite-vec and pypdf, installs or starts Ollama, downloads the models (the default, the ones collections use, the ones carried in an offline bundle), measures the speed into `config.json`, registers the command, installs the skill, adds the auto-approve rules, registers MCP apps, takes over the older kit and imports its indexes, and runs the self-test. With files in `offline/` it does not go online. The progress page (`progress.html`) opens in the browser.
 
-`install --yes`, `update`, `pack`, `prepare`, `copy-to` and `models --add` run one at a time like `index`, and running them again attaches to the running job (logs in `.jobs/`). `install --yes` shows the previous result instead of installing again when the same install succeeded within 10 minutes, the program files did not change and `check` finds no failure.
+`install --yes`, `update`, `pack` and `models --add` run one at a time like `index`, and running them again attaches to the running job (logs in `.jobs/`). `install --yes` shows the previous result instead of installing again when the same install succeeded within 10 minutes, the program files did not change and `check` finds no failure.
 
 Where install changes the PC:
 

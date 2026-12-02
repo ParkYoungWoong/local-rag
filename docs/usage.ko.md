@@ -146,11 +146,11 @@ local-rag pack <외장 드라이브 폴더> [--os windows,mac,linux] [--model �
 | `uninstall` | PATH, `LOCAL_RAG_HOME`, 실행 파일, 스킬, MCP 등록을 지움. Ollama, 모델, 컬렉션이 든 설치 폴더, 자동 승인 규칙은 남김. `remove`처럼 먼저 물어봄 |
 | `recommend` | CPU, 메모리, GPU, 디스크, Ollama 버전을 보고 문서 언어에 맞는 모델을 대안, 대략적인 권장 사양과 함께 추천 |
 | `mcp-config` | Claude Desktop, Cursor, VS Code, Gemini CLI, Codex, Claude Code에 넣을 MCP 서버 설정을 보여 줌. `--write`면 직접 넣음 |
-| `pack` | 반입 준비를 한 번에: 재료 받기, 외장 드라이브로 복사(다른 운영체제의 설치 파일은 뺌), 크기와 모델 확인, 안내 파일 작성. 두 단계는 스크립트용으로 따로도 됨: `prepare`(`offline/`에 파일 모으기), `copy-to <폴더>`(`.venv`, `config.json`, 색인을 빼고 복사) |
+| `pack` | 반입 준비를 한 번에: 재료 받기, 외장 드라이브로 복사(다른 운영체제의 설치 파일은 뺌), 크기와 모델 확인, 안내 파일 작성 |
 
 설치 순서: 프로그램을 설치 폴더(`~/.local-rag`)로 복사, sqlite-vec와 pypdf가 든 가상 환경, Ollama 설치나 실행, 모델 받기(기본 모델, 컬렉션이 쓰는 모델, 반입한 모델), 속도를 재서 `config.json`에 저장, 명령 등록, 스킬 설치, 자동 승인 규칙, MCP 앱 등록, 예전 키트 인계와 색인 가져오기, 자체 시험. `offline/`에 파일이 있으면 인터넷에 접속하지 않습니다. 진행 상황 화면(`progress.html`)이 브라우저에 열립니다.
 
-`install --yes`, `update`, `pack`, `prepare`, `copy-to`, `models --add`도 `index`처럼 한 번에 하나만 돌고, 다시 실행하면 진행 중인 작업에 이어 붙습니다(기록은 `.jobs/`). `install --yes`는 같은 설치가 10분 안에 성공으로 끝났고, 프로그램 파일이 그대로이며, `check`에 실패가 없으면 다시 하지 않고 그 결과를 보여 줍니다.
+`install --yes`, `update`, `pack`, `models --add`도 `index`처럼 한 번에 하나만 돌고, 다시 실행하면 진행 중인 작업에 이어 붙습니다(기록은 `.jobs/`). `install --yes`는 같은 설치가 10분 안에 성공으로 끝났고, 프로그램 파일이 그대로이며, `check`에 실패가 없으면 다시 하지 않고 그 결과를 보여 줍니다.
 
 설치가 PC 설정을 바꾸는 곳:
 

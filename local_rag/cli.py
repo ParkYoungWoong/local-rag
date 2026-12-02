@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "4.2.1"
+TOOL_VERSION = "5.0.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -1696,7 +1696,7 @@ def command_search(args, config):
             raise RagError(tr("No collection belongs to this folder ({path}). Choose one with --name <collection> (see "
                               "`local-rag list`) or search every collection with --all.", path=Path.cwd()))
         notices.append(tr("Searching this project's collections: {names}", names=", ".join(names)))
-    mode = "refresh" if args.refresh else "no-refresh" if args.no_refresh else "auto"
+    mode = "auto"
     results = []
     for name in names:
         try:
@@ -1769,8 +1769,6 @@ def command_models(args, _config=None):
     import kit
     if args.add:
         return kit.main(["add-model", args.add] + (["--default"] if args.default else []))
-    if args.recommend:
-        return kit.main(["recommend"] + (["--json"] if args.json else []))
     return kit.main(["models"] + (["--json"] if args.json else []))
 
 
@@ -1876,9 +1874,6 @@ def build_parser():
     target.add_argument("--all", action="store_true", help=tr("search every collection on this PC"))
     search.add_argument("-k", type=int, default=5, help=tr("number of results (default 5)"))
     search.add_argument("--json", action="store_true", help=as_json)
-    refresh = search.add_mutually_exclusive_group()
-    refresh.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)  # pick up changes even when auto refresh is off
-    refresh.add_argument("--no-refresh", action="store_true", help=argparse.SUPPRESS)  # search the index as it is
 
     listing = command("list", tr("list collections"))
     listing.add_argument("--json", action="store_true", help=as_json)
@@ -1902,7 +1897,6 @@ def build_parser():
     move.add_argument("name", help=collection)
     move.add_argument("path", help=tr("the folder's new location"))
     move.add_argument("--plan", action="store_true", help=tr("only show what would change"))
-    move.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)  # accepted; move runs without it
     more = helptext.advanced(move)
     more.add_argument("--force", action="store_true", help=tr("change it even when no file in the new folder has the same "
                                                              "content"))
@@ -1919,7 +1913,6 @@ def build_parser():
                         help=tr("download a model (uses the offline bundle file if there is one)"))
     models.add_argument("--default", action="store_true", help=tr("with --add, make it the default model"))
     models.add_argument("--json", action="store_true", help=as_json)
-    models.add_argument("--recommend", action="store_true", help=argparse.SUPPRESS)  # same as `local-rag recommend`
 
     command("check", tr("check the installation on this PC"))
 
@@ -1940,9 +1933,8 @@ def build_parser():
                        ("uninstall", tr("remove local-rag from this PC")),
                        ("recommend", tr("recommend an embedding model for this PC")),
                        ("mcp-config", tr("show or write the MCP server entry for an app")),
-                       ("pack", tr("prepare an offline bundle on an external drive")),
-                       ("prepare", None), ("copy-to", None)):
-        commands.add_parser(name, add_help=False, **({} if text is None else {"help": text}))
+                       ("pack", tr("prepare an offline bundle on an external drive"))):
+        commands.add_parser(name, help=text, add_help=False)
     return parser
 
 
@@ -1982,7 +1974,7 @@ def job_signature(args):
 
 
 # Commands handled by the installer (kit.py). They run with any Python 3.10+, before the virtual environment exists.
-KIT_COMMANDS = {"install", "uninstall", "update", "prepare", "pack", "copy-to", "recommend", "mcp-config"}
+KIT_COMMANDS = {"install", "uninstall", "update", "pack", "recommend", "mcp-config"}
 
 
 def main(argv=None):

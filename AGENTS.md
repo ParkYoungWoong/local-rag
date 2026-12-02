@@ -21,7 +21,7 @@ Change the files in this folder only when the user asks you to work on local-rag
 
 ## Long commands
 
-`install --yes`, `update`, `pack`, `prepare`, `models --add`, `index` and `sync` take minutes to an hour depending on the PC.
+`install --yes`, `update`, `pack`, `models --add`, `index` and `sync` take minutes to an hour depending on the PC.
 
 1. Allow a long wait (60 minutes or more) and wait for the `[job end]` line at the end. It says `ok` or `failed (exit code N)`.
 2. If your tool returns before that line, the command is still running. Read the rest of the output, or run the same command again: it attaches to the running job, or continues a stopped one. An install that succeeded within the last 10 minutes and still checks out is shown again instead of repeated.

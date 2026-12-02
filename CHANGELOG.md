@@ -2,6 +2,14 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 5.0.0 - 2026-12-02
+
+The options and commands hidden in 4.2.1 are removed, so scripts that still pass them stop with an error.
+
+- Removed: `search --refresh` and `--no-refresh` (auto refresh and `local-rag index` cover them), `models --recommend` (use `local-rag recommend`), `install --no-vscode` (use `--no-auto-approve`), the `--yes` of `update` and `move` (they run without it), and the `prepare` and `copy-to` commands (use `pack`).
+- Kept hidden for development: `--debug`, `install --here`, `update --branch`.
+- README: the company-network guide is rewritten in three short parts: before you go, what is in the folder (with sizes), and on the company PC.
+
 ## 4.2.1 - 2026-12-02
 
 - `--help` lists required arguments, options and advanced options apart, in Korean too, so the few options most people need come first.
