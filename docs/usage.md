@@ -12,7 +12,7 @@ local-rag index <folder> [--name name] [--desc text] [--ext ...] [--exclude ...]
                 [--no-project-file]
 local-rag index --name name [--file file,...] [--only pattern] [--rebuild] [--prune] [--dry-run]
                 [--desc text] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model model]
-local-rag search "question" (--name name | --all) [-k 5] [--refresh | --no-refresh] [--json]
+local-rag search "question" [--name name | --all] [-k 5] [--refresh | --no-refresh] [--json]
 local-rag list [--json]
 local-rag move <name> <new folder> [--plan] [--force] [--no-project-file]
 local-rag sync [project folder] [--plan]
@@ -26,9 +26,9 @@ local-rag check
 | Command | What it does |
 | --- | --- |
 | `scan` | Shows the files to index, their size, the expected number of chunks and time, skipped files and the suggested name, without saving anything |
-| `index <folder>` | Creates a collection, or refreshes the collection of the same folder. Without a name it is 'project-folder-hash' (for example `memo1-wiki-3f9a`): the project is the nearest parent folder with a marker such as `.git`, `AGENTS.md` or `package.json`, and the hash is the first 4 characters of the SHA-1 of the folder path (longer on a clash) |
+| `index <folder>` | Creates a collection, or refreshes the collection of the same folder. Without a name it is 'project-folder-hash' (for example `memo1-wiki-3f9a`): the project is the nearest parent folder with a marker such as `.git`, `AGENTS.md` or `package.json`, and the hash is the first 4 characters of the SHA-1 of the folder path (longer on a clash). `--desc` is optional: a short description shown in the list and to AI tools. `local-rag index` alone, in a project, refreshes its collections (with a `local-rag.json`, it does what `sync` does) |
 | `index --name` | Re-embeds only changed files. `--file` only the given files, `--only` only files matching a pattern, `--rebuild` everything. When `--model` differs from the collection's model, a new index is built in a temporary file and swapped in |
-| `search` | Prints the closest chunks with rank, similarity, file, section title, modified date and text. With auto refresh on, changed files are indexed first (when that takes under 20 seconds) |
+| `search` | Prints the closest chunks with rank, similarity, file, section title, modified date and text. Without `--name` or `--all` it searches the current project's collections (those in its `local-rag.json`, or whose folder is inside the project). `--name` also takes a collection's folder name in the project (`--name wiki`). With auto refresh on, changed files are indexed first (when that takes under 20 seconds) |
 | `sync` | Makes the collections listed in the project's `local-rag.json` on this PC (see [Projects](#projects-local-ragjson)). `--plan` only shows what it would do |
 | `move` | Points a collection to its source folder's new location. Files with the same content are not embedded again. `--plan` only shows a preview |
 | `remove` | Deletes the index file only. In a terminal it asks first (`--yes` skips the question); `--plan`, or running without a terminal (AI tools), only shows what would be deleted |

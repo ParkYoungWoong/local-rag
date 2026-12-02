@@ -5,7 +5,6 @@
   "collection name (see local-rag list)": "컬렉션 이름(local-rag list에서 확인)",
   "document folder to look at": "살펴볼 문서 폴더",
   "embedding model to estimate the time with (default: the default model)": "시간을 어림할 임베딩 모델(기본: 기본 모델)",
-  "document folder (leave it out and give --name to refresh an existing collection)": "문서 폴더(생략하고 --name을 주면 기존 컬렉션을 갱신)",
   "collection name (default: project-folder-hash, such as memo1-wiki-3f9a)": "컬렉션 이름(기본: 프로젝트-폴더-해시, 예: memo1-wiki-3f9a)",
   "what the collection holds, shown in the list and to AI tools": "컬렉션에 든 내용 설명. 목록과 AI 도구에 보임",
   "re-embed only these files (paths in the source folder, separated by commas or given several times)": "이 파일만 다시 임베딩(원본 폴더 안의 경로, 쉼표로 구분하거나 여러 번 줌)",
@@ -15,8 +14,6 @@
   "only show what would change, without saving": "저장하지 않고 바뀔 것만 보여 줌",
   "pick up changed files before each search (on) or not (off)": "검색할 때마다 바뀐 파일을 먼저 반영할지(on) 말지(off)",
   "the question, in plain words": "물어볼 문장",
-  "collection to search": "검색할 컬렉션",
-  "search every collection": "모든 컬렉션에서 검색",
   "number of results (default 5)": "결과 개수(기본 5)",
   "pick up changed files first, even when auto refresh is off": "자동 갱신이 꺼져 있어도 바뀐 파일을 먼저 반영",
   "search without picking up changed files first": "바뀐 파일을 반영하지 않고 바로 검색",
@@ -36,5 +33,8 @@
   "install again even when the latest version is already installed": "최신 버전이 이미 설치돼 있어도 다시 설치",
   "systems of the PCs to install on, separated by commas: windows, mac, linux (default {default})": "설치할 PC의 운영체제, 쉼표로 구분: windows, mac, linux(기본 {default})",
   "folder on the external drive, such as E:\\local-rag": "외장 드라이브의 폴더, 예: E:\\local-rag",
-  "folder to copy to": "복사할 폴더"
+  "folder to copy to": "복사할 폴더",
+  "document folder (leave it out and give --name to refresh one collection, or give neither to refresh the current project's)": "문서 폴더(생략하고 --name을 주면 그 컬렉션을, 둘 다 생략하면 지금 프로젝트의 컬렉션을 갱신)",
+  "collection to search, or its folder name in this project (default: the current project's collections)": "검색할 컬렉션, 또는 이 프로젝트 안의 폴더 이름(기본: 지금 프로젝트의 컬렉션)",
+  "search every collection on this PC": "이 PC의 모든 컬렉션에서 검색"
 }

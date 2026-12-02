@@ -2,6 +2,14 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 4.2.0 - 2026-12-02
+
+Fewer options to type inside a project.
+
+- `local-rag search "question"` without `--name` or `--all` searches the current project's collections: those in its `local-rag.json`, or those whose folder is inside the project. Before, it stopped with an error.
+- `--name` also takes a collection's folder name in the project (`--name wiki` for `memo1-wiki-3f9a`).
+- `local-rag index` alone, in a project, makes its collections ready (with `local-rag.json`, as `sync` does) or refreshes the collections whose folder is inside it.
+
 ## 4.1.2 - 2026-12-01
 
 - Installing from an offline bundle with `--recommended` recommends only among the models in the bundle, since others cannot be downloaded on a company network.

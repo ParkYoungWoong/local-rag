@@ -98,13 +98,15 @@ Open any project in your AI tool and ask:
 
 Collections are named 'project-folder-hash' (for example `memo1-wiki-3f9a`), so a `docs` folder in another project never clashes. A few edited documents are picked up at search time without asking for a refresh; only changed files are processed.
 
-The same in a terminal:
+The same in a terminal, inside the project:
 
 ```sh
-local-rag index ./docs --desc "Team handbook"
-local-rag search "How many days can I work from home?" --all
-local-rag list
+local-rag index docs                                   # make the docs folder searchable
+local-rag search "How many days can I work from home?" # searches this project's collections
+local-rag list                                         # every collection on this PC
 ```
+
+Options are only for the unusual cases: `--desc "Team handbook"` adds a description, `--name <collection>` (or the folder name, `--name docs`) picks one collection, and `--all` searches every collection on this PC.
 
 The full command reference is in [docs/usage.md](docs/usage.md).
 

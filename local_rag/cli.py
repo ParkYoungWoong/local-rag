@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "4.1.2"
+TOOL_VERSION = "4.2.0"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -1331,7 +1331,20 @@ def command_index(args, config):
     elif args.name:
         command_index_existing(args, config)
     else:
-        raise RagError(tr("local-rag index needs a <folder> or --name."))
+        import project
+        if project.find_file(Path.cwd()) is not None:
+            print(tr("No folder or --name given: making this project's collections ready, as `local-rag sync` does."))
+            command_sync(argparse.Namespace(path=None, plan=bool(args.dry_run)), config)
+            return
+        names, _ = project_collections()
+        if not names:
+            raise RagError(tr("local-rag index needs a <folder> or --name (in a project, `local-rag index` alone "
+                              "refreshes its collections)."))
+        print(tr("No folder or --name given: refreshing this project's collections: {names}", names=", ".join(names)))
+        failed = [name for name in names if run_self("index", "--name", name, *(["--dry-run"] if args.dry_run else [])) != 0]
+        if failed:
+            raise RagError(tr("Could not refresh: {names}", names=", ".join(failed)))
+        return
     changed_settings = any(value is not None for value in (args.desc, args.model, args.ext, args.exclude,
                                                             args.auto_refresh))
     if not args.dry_run and not args.no_project_file and (args.path or changed_settings):
@@ -1612,20 +1625,84 @@ def search_collection(name, question, config, limit, mode, notices):
         connection.close()
 
 
+def project_collections(start=None):
+    """The collections of the project in the current folder: (names, missing names from local-rag.json).
+    From the project's local-rag.json when there is one (matched by id, then by name); otherwise the collections whose
+    source folder is inside the project (or inside the current folder when it is not in a project)."""
+    import project
+    start = Path(start or Path.cwd()).resolve()
+    rows = list_collections()
+    found = project.find_file(start)
+    if found is not None:
+        try:
+            entries = project.load(found)["collections"]
+        except project.ProjectFileError:
+            entries = []
+        names, missing = [], []
+        for entry in entries:
+            match = (next((name for name, metadata, _, _ in rows if entry.get("id") and metadata.get("id") == entry["id"]), None)
+                     or next((name for name, _, _, _ in rows if name == entry.get("name")), None))
+            if match:
+                names.append(match)
+            elif isinstance(entry.get("name"), str):
+                missing.append(entry["name"])
+        return names, missing
+    root = project_root(start) or start
+    home = Path.home().resolve()
+    if root == home or root.parent == root:
+        return [], []
+    return [name for name, metadata, _, _ in rows if metadata.get("source") and is_inside(metadata["source"], root)], []
+
+
+def resolve_search_name(name, notices):
+    """--name also takes the folder name of a collection in the current project (for example `wiki` for
+    memo1-wiki-3f9a), so nobody has to remember the hash."""
+    if (INDEX_DIR / f"{name}.db").is_file():
+        return name
+    try:
+        names, _ = project_collections()
+    except Exception:
+        return name
+    wanted = nfc(name).lower()
+    matches = []
+    for candidate, metadata, _, _ in list_collections():
+        if candidate in names and nfc(Path(metadata.get("source", "")).name).lower() == wanted:
+            matches.append(candidate)
+    if len(matches) == 1:
+        notices.append(tr("[{name}] '{folder}' is the folder of collection '{name}' in this project.", name=matches[0],
+                          folder=name))
+        return matches[0]
+    return name
+
+
 def command_search(args, config):
+    notices = []
+    several = True
     if args.all:
         names = [name for name, _, _, _ in list_collections()]
         if not names:
             raise RagError(tr("There are no collections. Create one first with `local-rag index <folder>`."))
+    elif args.name:
+        names, several = [resolve_search_name(args.name, notices)], False
     else:
-        names = [args.name]
+        names, missing = project_collections()
+        if missing:
+            notices.append(tr("This project's local-rag.json also lists {names}, which are not on this PC yet: run "
+                              "`local-rag sync`.", names=", ".join(missing)))
+        if not names and missing:
+            raise RagError(tr("This project's collections ({names}) are not on this PC yet. Run `local-rag sync` first.",
+                              names=", ".join(missing)))
+        if not names:
+            raise RagError(tr("No collection belongs to this folder ({path}). Choose one with --name <collection> (see "
+                              "`local-rag list`) or search every collection with --all.", path=Path.cwd()))
+        notices.append(tr("Searching this project's collections: {names}", names=", ".join(names)))
     mode = "refresh" if args.refresh else "no-refresh" if args.no_refresh else "auto"
-    notices, results = [], []
+    results = []
     for name in names:
         try:
             results.extend(search_collection(name, args.question, config, args.k, mode, notices))
         except RagError as error:
-            if not args.all:
+            if not several:
                 raise
             notices.append(tr("[{name}] Skipped this collection: {error}", name=name, error=error))
     results.sort(key=lambda item: item["similarity"], reverse=True)
@@ -1771,8 +1848,8 @@ def build_parser():
     scan.add_argument("--model", help=tr("embedding model to estimate the time with (default: the default model)"))
 
     index = command("index", tr("create or update a collection"))
-    index.add_argument("path", nargs="?", help=tr("document folder (leave it out and give --name to refresh an existing "
-                                                  "collection)"))
+    index.add_argument("path", nargs="?", help=tr("document folder (leave it out and give --name to refresh one "
+                                                  "collection, or give neither to refresh the current project's)"))
     index.add_argument("--name", help=tr("collection name (default: project-folder-hash, such as memo1-wiki-3f9a)"))
     index.add_argument("--desc", help=tr("what the collection holds, shown in the list and to AI tools"))
     index.add_argument("--ext", help=extensions)
@@ -1799,9 +1876,10 @@ def build_parser():
 
     search = command("search", tr("find chunks close to a question"))
     search.add_argument("question", help=tr("the question, in plain words"))
-    target = search.add_mutually_exclusive_group(required=True)
-    target.add_argument("--name", help=tr("collection to search"))
-    target.add_argument("--all", action="store_true", help=tr("search every collection"))
+    target = search.add_mutually_exclusive_group()
+    target.add_argument("--name", help=tr("collection to search, or its folder name in this project (default: the "
+                                          "current project's collections)"))
+    target.add_argument("--all", action="store_true", help=tr("search every collection on this PC"))
     search.add_argument("-k", type=int, default=5, help=tr("number of results (default 5)"))
     refresh = search.add_mutually_exclusive_group()
     refresh.add_argument("--refresh", action="store_true", help=tr("pick up changed files first, even when auto refresh is "

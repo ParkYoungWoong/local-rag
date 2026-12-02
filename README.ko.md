@@ -98,13 +98,18 @@ curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/insta
 
 컬렉션 이름은 '프로젝트-폴더-해시' 모양(예: `memo1-wiki-3f9a`)이라 다른 프로젝트의 `docs` 폴더와 겹치지 않습니다. 문서를 몇 개 고친 정도는 갱신을 요청하지 않아도 검색할 때 반영되고, 바뀐 파일만 다시 처리합니다.
 
-터미널에서는 이렇게 씁니다.
+터미널에서는 프로젝트 폴더 안에서 이렇게 씁니다.
 
 ```sh
-local-rag index ./docs --desc "팀 업무 안내"
-local-rag search "재택근무는 일주일에 며칠까지 돼?" --all
+# docs 폴더를 검색할 수 있게 만들기
+local-rag index docs
+# 이 프로젝트의 컬렉션에서 검색
+local-rag search "재택근무는 일주일에 며칠까지 돼?"
+# 이 PC의 모든 컬렉션 보기
 local-rag list
 ```
+
+옵션은 필요할 때만 붙입니다. `--desc "팀 업무 안내"`는 설명을 붙이고, `--name <컬렉션>`(또는 폴더 이름 `--name docs`)은 컬렉션 하나를 고르고, `--all`은 이 PC의 모든 컬렉션에서 검색합니다.
 
 전체 명령은 [docs/usage.ko.md](docs/usage.ko.md)에 있습니다.
 

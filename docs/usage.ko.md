@@ -12,7 +12,7 @@ local-rag index <폴더> [--name 이름] [--desc 설명] [--ext ...] [--exclude 
                 [--no-project-file]
 local-rag index --name 이름 [--file 파일,...] [--only 패턴] [--rebuild] [--prune] [--dry-run]
                 [--desc 설명] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model 모델]
-local-rag search "질문" (--name 이름 | --all) [-k 5] [--refresh | --no-refresh] [--json]
+local-rag search "질문" [--name 이름 | --all] [-k 5] [--refresh | --no-refresh] [--json]
 local-rag list [--json]
 local-rag move <이름> <새 폴더> [--plan] [--force] [--no-project-file]
 local-rag sync [프로젝트 폴더] [--plan]
@@ -26,9 +26,9 @@ local-rag check
 | 명령 | 하는 일 |
 | --- | --- |
 | `scan` | 저장하지 않고 대상 파일, 용량, 예상 조각 수와 시간, 건너뛸 파일, 제안 이름을 보여 줌 |
-| `index <폴더>` | 컬렉션을 만듦. 같은 폴더의 컬렉션이 있으면 그것을 갱신. 이름을 안 주면 '프로젝트-폴더-해시'(예: `memo1-wiki-3f9a`). 프로젝트는 가장 가까운 상위 폴더 중 `.git`, `AGENTS.md`, `package.json` 같은 표시가 있는 곳이고, 해시는 폴더 경로의 SHA-1 앞 4자리(겹치면 더 길게) |
+| `index <폴더>` | 컬렉션을 만듦. 같은 폴더의 컬렉션이 있으면 그것을 갱신. 이름을 안 주면 '프로젝트-폴더-해시'(예: `memo1-wiki-3f9a`). 프로젝트는 가장 가까운 상위 폴더 중 `.git`, `AGENTS.md`, `package.json` 같은 표시가 있는 곳이고, 해시는 폴더 경로의 SHA-1 앞 4자리(겹치면 더 길게). `--desc`는 선택이며, 목록과 AI 도구에 보이는 짧은 설명. 프로젝트 안에서 `local-rag index`만 실행하면 그 프로젝트의 컬렉션을 갱신(`local-rag.json`이 있으면 `sync`와 같음) |
 | `index --name` | 바뀐 파일만 다시 임베딩. `--file`은 지정한 파일만, `--only`는 패턴에 맞는 파일만, `--rebuild`는 전부. `--model`이 컬렉션의 모델과 다르면 임시 파일에 새로 만든 뒤 바꿔 끼움 |
-| `search` | 가까운 조각을 순위, 유사도, 파일, 절 제목, 수정일, 본문과 함께 출력. 자동 갱신이 켜져 있으면 바뀐 파일을 먼저 반영(20초 안에 끝날 때) |
+| `search` | 가까운 조각을 순위, 유사도, 파일, 절 제목, 수정일, 본문과 함께 출력. `--name`이나 `--all`이 없으면 지금 프로젝트의 컬렉션(`local-rag.json`에 적힌 것, 또는 폴더가 프로젝트 안에 있는 것)에서 찾음. `--name`에 프로젝트 안의 폴더 이름도 쓸 수 있음(`--name wiki`). 자동 갱신이 켜져 있으면 바뀐 파일을 먼저 반영(20초 안에 끝날 때) |
 | `sync` | 프로젝트의 `local-rag.json`에 적힌 컬렉션을 이 PC에 준비([프로젝트](#프로젝트-local-ragjson) 참고). `--plan`이면 할 일만 보여 줌 |
 | `move` | 원본 폴더를 옮겼을 때 새 위치를 알려 줌. 내용이 같은 파일은 다시 임베딩하지 않음. `--plan`이면 미리보기만 |
 | `remove` | 색인 파일만 지움. 터미널에서는 먼저 물어보고(`--yes`면 묻지 않음), `--plan`이거나 터미널이 아니면(AI 도구) 지울 것만 보여 줌 |

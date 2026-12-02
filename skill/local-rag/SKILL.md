@@ -57,7 +57,7 @@ Formats read: `.md`, `.markdown`, `.txt`, `.docx`, `.pptx`, `.xlsx`, `.hwpx`, `.
 
 Examples: "what is the daily travel allowance?", "find it in `[collection]`"
 
-1. Look at the project's `local-rag.json` if there is one, otherwise `local-rag list` (names, descriptions, source folders), and run `local-rag search "<question>" --name <name>`. If the search says the collection does not exist and that local-rag.json lists it, run `local-rag sync` (see job 4) and search again. If the project's instruction file names a collection, use it; if it is unclear which collection, use `--all`.
+1. Look at the project's `local-rag.json` if there is one, otherwise `local-rag list` (names, descriptions, source folders), and run `local-rag search "<question>" --name <name>`. In the project folder, `local-rag search "<question>"` without `--name` searches the project's collections. If the search says the collection does not exist and that local-rag.json lists it, run `local-rag sync` (see job 4) and search again. If the project's instruction file names a collection, use it; if it is unclear which collection, use `--all`.
 2. Answer only from the returned chunks. If they are not enough, you may read the relevant part of the source file named in the results.
 3. If the results are weak, search once more with different wording. If there is still nothing, say you could not find it in the documents; do not guess.
 4. If a notice says the search used the existing index without refreshing, run the `local-rag index --name <name>` it shows, then search again and answer from that.

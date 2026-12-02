@@ -44,8 +44,9 @@ class Runner:
         # The CLI answers in Korean so the assertions on its output text keep working in any UI language.
         self.env = dict(os.environ, RAG_INDEX_DIR=str(index_dir), RAG_AUTO_REFRESH_LIMIT="100000", LOCAL_RAG_LANG="ko")
 
-    def __call__(self, *args):
-        result = subprocess.run([str(LAUNCHER), *args], env=self.env, capture_output=True, encoding="utf-8", errors="replace")
+    def __call__(self, *args, cwd=None):
+        result = subprocess.run([str(LAUNCHER), *args], env=self.env, capture_output=True, encoding="utf-8", errors="replace",
+                                cwd=cwd)
         return result.returncode, result.stdout + result.stderr
 
     def json(self, *args):
@@ -601,6 +602,16 @@ def project_end_to_end(base):
           code == 0 and Path(moved.get("source", "")) == (second / "docs").resolve() and moved.get("id") == entry.get("id")
           and "다시 임베딩할 파일: 0개" in dry and (second / "local-rag.json").read_text(encoding="utf-8") == before,
           output + dry)
+    empty = base / "no-project"
+    empty.mkdir()
+    code, found = run("search", "입사 첫해 연차", cwd=second / "docs")
+    code2, by_folder = run("search", "입사 첫해 연차", "--name", "docs", cwd=second)
+    code3, refreshed = run("index", cwd=second)
+    code4, nothing = run("search", "입사 첫해 연차", cwd=empty)
+    check(tr("51. In a project, search needs no --name or --all, --name also takes the folder name, and index alone "
+             "refreshes the project"),
+          code == 0 and "휴가 안내.md" in found and code2 == 0 and "휴가 안내.md" in by_folder and code3 == 0
+          and code4 != 0 and "--all" in nothing, found + by_folder + refreshed + nothing)
     other = Runner(base / "project-indexes-other-pc")
     code, output = other("sync", str(second))
     made = collection(other, entry.get("name", "")) or {}

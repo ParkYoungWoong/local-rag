@@ -43,5 +43,14 @@
   "- A new version or another model: prepare a new bundle on a PC with internet access and install from it again. Settings and collections stay.": "- 새 버전이나 다른 모델: 인터넷이 되는 PC에서 반입 파일을 새로 만들어 그것으로 다시 설치합니다. 설정과 컬렉션은 그대로 남습니다.",
   "- Projects that have local-rag.json: run `local-rag sync` in them (the models in the file must be in this bundle).": "- local-rag.json이 있는 프로젝트: 그 안에서 `local-rag sync`를 실행합니다(파일에 적힌 모델이 이 반입 파일에 있어야 함).",
   "local-rag.json was not written ({error}). The collection is ready; only the project file was not updated.": "local-rag.json을 쓰지 못했습니다({error}). 컬렉션은 준비됐고, 프로젝트 파일만 갱신하지 못했습니다.",
-  "{name}: could not add the id to local-rag.json ({error}).": "{name}: local-rag.json에 id를 넣지 못했습니다({error})."
+  "{name}: could not add the id to local-rag.json ({error}).": "{name}: local-rag.json에 id를 넣지 못했습니다({error}).",
+  "No folder or --name given: making this project's collections ready, as `local-rag sync` does.": "폴더나 --name이 없어, `local-rag sync`처럼 이 프로젝트의 컬렉션을 준비합니다.",
+  "local-rag index needs a <folder> or --name (in a project, `local-rag index` alone refreshes its collections).": "local-rag index에는 <폴더>나 --name이 필요합니다(프로젝트 안에서는 `local-rag index`만 실행해도 그 프로젝트의 컬렉션을 갱신합니다).",
+  "No folder or --name given: refreshing this project's collections: {names}": "폴더나 --name이 없어 이 프로젝트의 컬렉션을 갱신합니다: {names}",
+  "Could not refresh: {names}": "갱신하지 못했습니다: {names}",
+  "[{name}] '{folder}' is the folder of collection '{name}' in this project.": "[{name}] '{folder}'는 이 프로젝트에서 컬렉션 '{name}'의 폴더입니다.",
+  "This project's local-rag.json also lists {names}, which are not on this PC yet: run `local-rag sync`.": "이 프로젝트의 local-rag.json에 적힌 {names}는 아직 이 PC에 없습니다. `local-rag sync`를 실행하세요.",
+  "This project's collections ({names}) are not on this PC yet. Run `local-rag sync` first.": "이 프로젝트의 컬렉션({names})이 아직 이 PC에 없습니다. 먼저 `local-rag sync`를 실행하세요.",
+  "No collection belongs to this folder ({path}). Choose one with --name <collection> (see `local-rag list`) or search every collection with --all.": "이 폴더({path})에 속한 컬렉션이 없습니다. --name <컬렉션>으로 고르거나(`local-rag list` 참고) --all로 모든 컬렉션에서 검색하세요.",
+  "Searching this project's collections: {names}": "이 프로젝트의 컬렉션에서 검색합니다: {names}"
 }
