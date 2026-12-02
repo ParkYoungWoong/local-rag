@@ -1,20 +1,30 @@
 # local-rag
 
-내 문서를 어느 AI 도구에서나 검색하게 해 주는 로컬 RAG입니다. 임베딩은 내 PC에서 만듭니다.
+내 문서를 어느 AI 도구에서나 검색하게 해 주는 로컬 RAG입니다.  
+임베딩은 내 PC에서 만듭니다.
 
 [English](README.md)
 
-local-rag는 문서 폴더를 내 PC 안의 검색 색인으로 만들고, AI 도구가 그 문서를 근거로 답하게 합니다. Claude Code, GitHub Copilot(VS Code와 CLI), Codex, Gemini CLI, Cursor, 그리고 Claude Desktop 같은 MCP 앱에서 씁니다. 임베딩은 내 PC의 [Ollama](https://ollama.com)가 만들고 SQLite([sqlite-vec](https://github.com/asg017/sqlite-vec))에 저장합니다. PC 밖으로 나가는 것은 AI 도구가 대화에 넣는 검색 결과 조각뿐입니다.
+local-rag는 문서 폴더를 내 PC 안의 검색 색인으로 만들고, AI 도구가 그 문서를 근거로 답하게 합니다.  
+Claude Code, GitHub Copilot(VS Code와 CLI), Codex, Gemini CLI, Cursor, 그리고 Claude Desktop 같은 MCP 앱에서 씁니다.  
+임베딩은 내 PC의 [Ollama](https://ollama.com)가 만들고 SQLite([sqlite-vec](https://github.com/asg017/sqlite-vec))에 저장합니다.  
+PC 밖으로 나가는 것은 AI 도구가 대화에 넣는 검색 결과 조각뿐입니다.
 
 - 명령 하나(`local-rag`), AI 도구에 설치되는 스킬, 터미널이 없는 앱을 위한 MCP 서버를 함께 씁니다.
 - 마크다운, 텍스트, Word(`.docx`), PowerPoint(`.pptx`), Excel(`.xlsx`), 한글(`.hwpx`), HTML, PDF를 읽습니다.
-- 관리자 권한 없이 사용자 계정에만 설치합니다. 알맞은 Python을 찾거나 휴대용 Python을 받고, Ollama가 없으면 설치합니다.
-- PC 사양에 맞는 임베딩 모델을 대략적인 권장 사양, 내장 한국어/영어 평가 세트로 잰 품질과 함께 추천합니다.
+- 관리자 권한 없이 사용자 계정에만 설치합니다.  
+  알맞은 Python을 찾거나 휴대용 Python을 받고, Ollama가 없으면 설치합니다.
+- PC 사양에 맞는 임베딩 모델을 추천합니다.  
+  모델마다 대략적인 권장 사양과, 내장 한국어/영어 평가 세트로 잰 품질을 함께 보여 줍니다.
 - 문서를 고치면 검색할 때 바뀐 파일만 반영하고, 폴더를 옮겨도 이어서 씁니다.
-- 인터넷이 막힌 사내 PC에도 설치합니다. 인터넷이 되는 PC에서 반입 파일을 만들어 USB로 가져가면 됩니다([방법](#인터넷이-막힌-사내망에서-쓰기)).
+- 인터넷이 막힌 사내 PC에도 USB로 가져가 설치할 수 있습니다([방법](#인터넷이-막힌-사내망에서-쓰기)).
 - 메시지는 영어와 한글을 지원합니다.
 
 ## 설치
+
+Windows 10, 11(x64, ARM64는 x64 에뮬레이션), macOS(Apple Silicon, Intel), Linux에 설치합니다.  
+Linux는 Ollama를 먼저 직접 설치합니다(`curl -fsSL https://ollama.com/install.sh | sh`).  
+Ollama와 모델에 디스크 1-3GB 정도가 필요합니다.
 
 ### AI 도구에 요청하기
 
@@ -27,9 +37,11 @@ Windows는 PowerShell에서 & ([scriptblock]::Create((irm https://raw.githubuser
 를 실행하고, 나오는 설치 계획을 보여 준 뒤 내가 고른 옵션으로 설치해 줘.
 ```
 
-질문 없이 설치하려면 끝 문장을 "추천 방식으로 설치해 줘"로 바꿉니다. AI가 이 PC에 맞춘 추천값으로 설치합니다(`--recommended --yes`).
+질문 없이 설치하려면 끝 문장을 "추천 방식으로 설치해 줘"로 바꿉니다.  
+AI가 이 PC에 맞춘 추천값으로 설치합니다(`--recommended --yes`).
 
-저장소를 받아(`Code > Download ZIP`) 그 폴더를 AI 도구에서 열고 "local-rag 설치해 줘"라고 요청해도 됩니다. AI는 [AGENTS.md](AGENTS.md)를 따라 진행합니다.
+저장소를 받아(`Code > Download ZIP`) 그 폴더를 AI 도구에서 열고 "local-rag 설치해 줘"라고 요청해도 됩니다.  
+AI는 [AGENTS.md](AGENTS.md)를 따라 진행합니다.
 
 ### 터미널에서 설치하기
 
@@ -45,7 +57,8 @@ Windows(PowerShell):
 irm https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/install.ps1 | iex
 ```
 
-몇 가지(언어, 문서의 언어, 이 PC에 맞는 추천이 붙은 임베딩 모델, 스킬을 넣을 AI 도구, 자동 승인 규칙, MCP 앱)를 묻고, 설치 계획을 보여 준 뒤 확인을 받고 설치합니다.
+언어, 문서 언어, 임베딩 모델(이 PC에 맞는 추천 표시), 스킬을 넣을 AI 도구, 자동 승인 규칙, MCP 앱을 차례로 묻습니다.  
+그다음 설치 계획을 보여 주고, 확인을 받은 뒤 설치합니다.
 
 ### 옵션을 붙여 한 번에 설치하기
 
@@ -76,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/insta
 | `--home` | 설치 폴더 | `~/.local-rag` |
 | `--no-browser` | 진행 상황 화면을 열지 않음 | |
 
-다시 설치할 때 지정하지 않은 옵션은 지금 값을 그대로 씁니다. 필요한 것: Windows 10, 11(x64, ARM64는 x64 에뮬레이션), Apple Silicon이나 Intel Mac, Linux(Ollama는 먼저 직접 설치: `curl -fsSL https://ollama.com/install.sh | sh`). Ollama와 모델에 디스크 1-3GB 정도가 필요합니다.
+다시 설치할 때 지정하지 않은 옵션은 지금 값을 그대로 씁니다.
 
 ## 사용하기
 
@@ -96,7 +109,8 @@ curl -fsSL https://raw.githubusercontent.com/ParkYoungWoong/local-rag/main/insta
 | 활용 예제 만들기 | `/local-rag 이걸 활용하는 팀 FAQ 예제를 만들어 줘` |
 | 설치 상태 점검 | `/local-rag 점검해 줘` |
 
-컬렉션 이름은 '프로젝트-폴더-해시' 모양(예: `memo1-wiki-3f9a`)이라 다른 프로젝트의 `docs` 폴더와 겹치지 않습니다. 문서를 몇 개 고친 정도는 갱신을 요청하지 않아도 검색할 때 반영되고, 바뀐 파일만 다시 처리합니다.
+컬렉션 이름은 '프로젝트-폴더-해시' 모양(예: `memo1-wiki-3f9a`)이라 다른 프로젝트의 `docs` 폴더와 겹치지 않습니다.  
+문서를 몇 개 고친 정도는 갱신을 요청하지 않아도 검색할 때 반영됩니다.
 
 터미널에서는 프로젝트 폴더 안에서 이렇게 씁니다.
 
@@ -109,13 +123,23 @@ local-rag search "재택근무는 일주일에 며칠까지 돼?"
 local-rag list
 ```
 
-옵션은 필요할 때만 붙입니다. `--desc "팀 업무 안내"`는 설명을 붙이고, `--name <컬렉션>`(또는 폴더 이름 `--name docs`)은 컬렉션 하나를 고르고, `--all`은 이 PC의 모든 컬렉션에서 검색합니다.
+옵션은 필요할 때만 붙입니다.
+
+- `--desc "팀 업무 안내"`: 컬렉션에 설명을 붙입니다.
+- `--name <컬렉션>`: 컬렉션 하나를 고릅니다.  
+  폴더 이름으로 `--name docs`처럼 써도 됩니다.
+- `--all`: 이 PC의 모든 컬렉션에서 검색합니다.
 
 전체 명령은 [docs/usage.ko.md](docs/usage.ko.md)에 있습니다.
 
 ## 프로젝트, 팀원, 서버
 
-색인은 프로젝트가 아니라 PC마다 `~/.local-rag`에 둡니다. 색인에는 문서 조각이 들어 있고, 이 PC의 모델과 경로에 묶여 있으며, 저장소에 넣으면 저장소가 계속 커지기 때문입니다. 대신 프로젝트에는 작은 `local-rag.json`을 둡니다. 인덱싱한 폴더가 프로젝트 안에 있으면(`.git`, `AGENTS.md`, `package.json` 같은 표시가 있는 폴더) local-rag가 프로젝트 루트에 이 파일을 씁니다.
+색인은 프로젝트가 아니라 PC마다 `~/.local-rag`에 둡니다.  
+색인에는 문서 조각이 들어 있고, 이 PC의 모델과 경로에 묶여 있으며, 저장소에 넣으면 저장소가 계속 커지기 때문입니다.
+
+대신 프로젝트에는 작은 `local-rag.json`을 둡니다.  
+인덱싱한 폴더가 프로젝트 안에 있으면 local-rag가 프로젝트 루트에 이 파일을 씁니다.  
+프로젝트 폴더는 `.git`, `AGENTS.md`, `package.json` 같은 파일로 알아봅니다.
 
 ```json
 {
@@ -127,17 +151,26 @@ local-rag list
 }
 ```
 
-이 파일을 커밋하세요. 팀원의 PC나 서버에서, 또는 프로젝트를 다른 곳에 다시 클론했을 때 프로젝트 안에서 이렇게 실행합니다(AI 도구에 "이 프로젝트 RAG 준비해 줘"라고 해도 됩니다).
+이 파일을 커밋하세요.  
+팀원의 PC나 서버, 또는 다른 곳에 다시 클론한 프로젝트에서는 프로젝트 안에서 아래 명령을 실행합니다.  
+AI 도구에 "이 프로젝트 RAG 준비해 줘"라고 해도 됩니다.
 
 ```sh
 local-rag sync
 ```
 
-컬렉션마다 같은 이름과 같은 모델로 만들고, 모델이 없으면 받습니다. 예전 사본에서 만든 컬렉션이 이 PC에 이미 있으면 다시 임베딩하지 않고 새 폴더에 연결합니다. 자세한 내용: [docs/usage.ko.md](docs/usage.ko.md#프로젝트-local-ragjson)
+컬렉션마다 같은 이름과 같은 모델로 만들고, 모델이 없으면 받습니다.  
+예전 사본에서 만든 컬렉션이 이 PC에 이미 있으면 다시 임베딩하지 않고 새 폴더에 연결합니다.  
+자세한 내용은 [docs/usage.ko.md](docs/usage.ko.md#프로젝트-local-ragjson)에 있습니다.
 
 ## 임베딩 모델
 
-기본은 Google의 EmbeddingGemma입니다. 작고 GPU 없는 PC에서도 빠르며, 두 평가 세트 모두에서 상위권입니다. `local-rag recommend`는 CPU, 메모리, GPU, 디스크, Ollama 버전을 보고 문서 언어에 맞는 모델을 고릅니다. 큰 모델도 무리 없이 돌리는 PC에서는 측정 품질이 가장 높은 모델을, 그 밖의 PC에서는 가장 좋은 모델과 0.03 이내인 모델을 같은 수준으로 보고 그중 가장 작은 모델을 고릅니다.
+기본은 Google의 EmbeddingGemma입니다.  
+작고 GPU 없는 PC에서도 빠르며, 두 평가 세트 모두에서 상위권입니다.
+
+`local-rag recommend`는 CPU, 메모리, GPU, 디스크, Ollama 버전을 보고 문서 언어에 맞는 모델을 고릅니다.  
+큰 모델도 무리 없이 돌리는 PC에서는 측정 품질이 가장 높은 모델을 고릅니다.  
+그 밖의 PC에서는 가장 좋은 모델과 품질 차이가 0.03 이내인 모델 가운데 가장 작은 모델을 고릅니다.
 
 | 모델 | 만든 곳, 라이선스 | 언어 | 받는 크기 | 사양(대략) | 한글 | 영어 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -156,14 +189,26 @@ local-rag sync
 | `nomic-embed-text:v1.5` | Nomic AI, Apache-2.0 | 영어 | 274MB | 가벼움 | | 0.91 |
 | `granite-embedding:30m` | IBM, Apache-2.0 | 영어 | 63MB | 가벼움 | | 0.84 |
 
-- 사양: 가벼움은 메모리 8GB인 PC면 충분합니다. 보통은 메모리 8GB 이상에 Apple Silicon이나 GPU가 있으면 빠릅니다. 큼은 메모리 16GB의 Apple Silicon이나 그래픽 메모리 6GB의 NVIDIA GPU, 아주 큼은 32GB나 12GB가 필요합니다. GPU가 없는 PC는 색인이 훨씬 느립니다. GitHub의 Windows x64 시험 PC에서 EmbeddingGemma는 초당 1.4-2.5개, Qwen3 0.6B는 0.2-0.3개 조각을 처리했고, Apple M4 Pro에서 가벼움과 보통 모델은 초당 약 15-100개, Qwen3 4B는 약 4개, 8B는 약 2개였습니다.
-- 품질은 [eval/](eval)의 내장 평가 세트(언어마다 가상 회사 문서 20개, 질문 40개)로 잰 MRR@5입니다(2026-11-30, Ollama 0.40.16). 질문 하나가 약 0.025라 0.03보다 작은 차이는 측정 오차로 봅니다. 내 문서로 직접 비교하려면 `local-rag eval --set <폴더> --models a,b`를 씁니다.
-- 회사에 따라 모델을 만든 나라나 라이선스를 따지기도 합니다. `local-rag models`에 모델마다 만든 곳, 나라, 바탕 모델, 라이선스가 나옵니다.
+- 사양 칸은 대략 이런 PC를 뜻합니다.
+  - 가벼움: 메모리 8GB면 충분
+  - 보통: 메모리 8GB 이상(Apple Silicon이나 GPU가 있으면 빠름)
+  - 큼: Apple Silicon 메모리 16GB, 또는 NVIDIA GPU 그래픽 메모리 6GB
+  - 아주 큼: Apple Silicon 메모리 32GB, 또는 NVIDIA GPU 그래픽 메모리 12GB
+- GPU가 없는 PC는 색인이 훨씬 느립니다.  
+  GitHub의 Windows x64 시험 PC에서 EmbeddingGemma는 초당 1.4-2.5개, Qwen3 0.6B는 0.2-0.3개 조각을 처리했습니다.  
+  Apple M4 Pro에서는 가벼움과 보통 모델이 초당 약 15-100개, Qwen3 4B가 약 4개, 8B가 약 2개였습니다.
+- 품질은 [eval/](eval)의 내장 평가 세트로 잰 MRR@5입니다.  
+  언어마다 가상 회사 문서 20개와 질문 40개이고, 2026-11-30에 Ollama 0.40.16으로 쟀습니다.  
+  질문 하나가 약 0.025라 0.03보다 작은 차이는 측정 오차로 봅니다.  
+  내 문서로 직접 비교하려면 `local-rag eval --set <폴더> --models a,b`를 씁니다.
+- 회사에 따라 모델을 만든 나라나 라이선스를 따지기도 합니다.  
+  `local-rag models`에 모델마다 만든 곳, 나라, 바탕 모델, 라이선스가 나옵니다.
 - 컬렉션은 만들 때 쓴 모델을 계속 쓰므로 컬렉션마다 모델이 달라도 됩니다.
 
 ### 다른 임베딩 서버
 
-`openai:<이름>` 모양의 모델은 Ollama 대신 OpenAI 호환 서버가 임베딩을 만듭니다. LM Studio, llama.cpp의 `llama-server`, vLLM, LocalAI 같은 내 PC의 서버, 회사 서버, OpenAI 자체를 쓸 수 있습니다.
+`openai:<이름>` 모양의 모델은 Ollama 대신 OpenAI 호환 서버가 임베딩을 만듭니다.  
+LM Studio, llama.cpp의 `llama-server`, vLLM, LocalAI 같은 내 PC의 서버, 회사 서버, OpenAI 자체를 쓸 수 있습니다.
 
 ```sh
 # 내 PC의 서버(LM Studio 기본 포트)
@@ -172,11 +217,14 @@ sh install.sh --yes --model openai:text-embedding-nomic-embed-text-v1.5 --openai
 sh install.sh --yes --model openai:text-embedding-3-small
 ```
 
-키를 다른 환경 변수에서 읽으려면 `--openai-key-env 이름`을 붙입니다. 바깥 서버를 쓰면 색인하는 모든 문서의 모든 조각이 그 서버로 전송되니, 그래도 되는 문서에만 씁니다.
+키를 다른 환경 변수에서 읽으려면 `--openai-key-env 이름`을 붙입니다.  
+바깥 서버를 쓰면 색인하는 모든 문서의 모든 조각이 그 서버로 전송되니, 그래도 되는 문서에만 씁니다.
 
 ## 터미널이 없는 앱(MCP)
 
-Claude Desktop 같은 MCP 앱은 명령을 실행하지 못하므로, local-rag는 읽기 전용 도구 두 개(`search`, `list_collections`)를 주는 MCP 서버로도 동작합니다. 설치할 때 앱을 고르거나(`--mcp claude-desktop`) 나중에 넣습니다.
+Claude Desktop 같은 MCP 앱은 명령을 실행하지 못합니다.  
+그래서 local-rag는 읽기 전용 도구 두 개(`search`, `list_collections`)를 주는 MCP 서버로도 동작합니다.  
+설치할 때 앱을 고르거나(`--mcp claude-desktop`) 나중에 넣습니다.
 
 ```sh
 local-rag mcp-config                    # 앱마다 넣을 설정 보기
@@ -187,21 +235,26 @@ local-rag mcp-config claude-desktop --write
 
 ## 인터넷이 막힌 사내망에서 쓰기
 
-사내 PC에서는 local-rag, Ollama, 모델을 내려받을 수 없습니다. 그래서 인터넷이 되는 PC에서 필요한 파일을 모두 USB나 외장 하드에 담아 가서, 사내 PC에서 그 파일로 설치합니다. 사내 PC는 설치하고 쓰는 동안 인터넷에 접속하지 않고, 관리자 권한도 필요 없습니다.
+사내 PC에서는 local-rag, Ollama, 모델을 내려받을 수 없습니다.  
+그래서 인터넷이 되는 PC에서 필요한 파일을 USB나 외장 하드에 모두 담아 가서, 사내 PC에서 그 파일로 설치합니다.  
+사내 PC는 설치하고 쓰는 동안 인터넷에 접속하지 않고, 관리자 권한도 필요 없습니다.
 
 ### 1. 가져가기 전 (인터넷이 되는 PC)
 
-1. 회사 규정을 확인합니다. USB나 외장 하드를 반입할 수 있는지, 사내 PC에서 AI 도구(예: VS Code의 GitHub Copilot)를 쓸 수 있는지 봅니다.
-2. 사내 PC의 운영체제와 사양(메모리, GPU 유무)을 알아 둡니다. 가져갈 모델을 고를 때 씁니다.
-3. local-rag가 설치된 PC에서 AI 도구에 요청합니다. 몇 분에서 수십 분 걸립니다.
+1. 회사 규정을 확인합니다.  
+   USB나 외장 하드를 반입할 수 있는지, 사내 PC에서 AI 도구(예: VS Code의 GitHub Copilot)를 쓸 수 있는지 봅니다.
+2. 사내 PC의 운영체제와 사양(메모리, GPU 유무)을 알아 둡니다.  
+   가져갈 모델을 고를 때 씁니다.
+3. local-rag가 설치된 PC에서 AI 도구에 요청합니다.  
+   몇 분에서 수십 분 걸립니다.
 
    ```text
    /local-rag 인터넷이 막힌 사내 Windows PC에 가져갈 반입 파일을 E 드라이브에 준비해 줘.
    사내 PC는 메모리 16GB에 GPU가 없어.
    ```
 
-   직접 할 때는 `local-rag pack "E:\local-rag" --os windows`입니다. 모델을 정하려면 `--model embeddinggemma:300m`처럼 붙입니다.
-4. 드라이브에 `local-rag` 폴더가 생기고, 그 안에 `반입 안내.txt`가 들어 있습니다. 이 폴더만 가져가면 됩니다.
+4. 드라이브에 `local-rag` 폴더가 생기고, 그 안에 `반입 안내.txt`가 들어 있습니다.  
+   이 폴더만 가져가면 됩니다.
 
 ### 2. 담기는 파일과 크기
 
@@ -213,30 +266,59 @@ local-rag mcp-config claude-desktop --write
 | 임베딩 모델 | 기본 모델 embeddinggemma:300m | 약 0.6GB |
 | 합계 | | 약 2.5GB |
 
-- macOS용은 Ollama가 작아서 약 1GB입니다. Linux용에는 Ollama가 없어서 사내 PC에 따로 설치해야 합니다.
+- macOS용은 Ollama가 작아서 약 1GB입니다.  
+  Linux용에는 Ollama가 없어서 사내 PC에 따로 설치해야 합니다.
 - 모델을 더 넣으면 하나에 0.05에서 5GB가 늘어납니다(`local-rag models`에서 크기 확인).
-- 준비하는 PC에도 같은 만큼의 여유 공간이 필요합니다. 파일을 먼저 `~/.local-rag/offline`에 모은 뒤 복사합니다.
+- 준비하는 PC에도 같은 만큼의 여유 공간이 필요합니다.  
+  파일을 먼저 `~/.local-rag/offline`에 모은 뒤 복사하기 때문입니다.
 
 ### 3. 들여간 뒤 (사내 PC)
 
-1. 가져간 `local-rag` 폴더를 AI 도구에서 엽니다(VS Code라면 '파일 > 폴더 열기'). 드라이브가 느리면 PC로 복사한 뒤 열어도 됩니다.
-2. AI 도구에 `local-rag 추천 방식으로 설치해 줘`라고 요청합니다. 아직 `/local-rag` 스킬이 없으니 이 폴더를 연 채로 요청해야 합니다. 직접 할 때는 이 폴더에서 `powershell -ExecutionPolicy Bypass -File install.ps1`(macOS, Linux는 `sh install.sh`)을 실행합니다.
-3. 설치는 몇 분에서 20분쯤 걸립니다. Python 준비, Ollama 설치, 모델 복사, 명령과 스킬 등록, 자체 시험까지 알아서 합니다. 사내 PC에는 10GB 정도 여유 공간을 두세요.
-4. AI 도구를 완전히 껐다 켜면 `/local-rag` 스킬이 보입니다. `/local-rag 점검해 줘`로 확인합니다.
-5. 문서가 있는 프로젝트를 열고 `/local-rag docs 폴더를 RAG로 만들어 줘`라고 요청합니다. `local-rag.json`이 있는 프로젝트라면 `/local-rag 이 프로젝트 RAG 준비해 줘`라고 합니다.
-6. 설치가 끝나면 가져간 폴더는 지워도 됩니다. 다시 설치할 일이 있으면 남겨 둡니다.
+1. 가져간 `local-rag` 폴더를 AI 도구에서 엽니다(VS Code라면 '파일 > 폴더 열기').  
+   드라이브가 느리면 PC로 복사한 뒤 열어도 됩니다.
+2. AI 도구에 `local-rag 추천 방식으로 설치해 줘`라고 요청합니다.  
+   아직 `/local-rag` 스킬이 없으니 이 폴더를 연 채로 요청해야 합니다.
+3. 설치는 몇 분에서 20분쯤 걸립니다.  
+   Python 준비, Ollama 설치, 모델 복사, 명령과 스킬 등록, 자체 시험까지 알아서 합니다.  
+   사내 PC에는 10GB 정도 여유 공간을 두세요.
+4. AI 도구를 완전히 껐다 켜면 `/local-rag` 스킬이 보입니다.  
+   `/local-rag 점검해 줘`로 확인합니다.
+5. 문서가 있는 프로젝트를 열고 `/local-rag docs 폴더를 RAG로 만들어 줘`라고 요청합니다.  
+   `local-rag.json`이 있는 프로젝트라면 `/local-rag 이 프로젝트 RAG 준비해 줘`라고 합니다.
+6. 설치가 끝나면 가져간 폴더는 지워도 됩니다.  
+   다시 설치할 일이 있으면 남겨 둡니다.
 
-사내 PC에 AI 도구가 없어도 쓸 수 있습니다. 설치는 위의 스크립트로 하고, 터미널에서 `local-rag index docs`, `local-rag search "질문"`으로 문서를 찾습니다. 다만 답변 문장은 AI가 만드는 것이라, 찾은 문서 조각을 직접 읽어야 합니다.
+### AI 도구 없이 하기
+
+AI 도구가 없거나 직접 하고 싶다면 터미널에서 같은 일을 합니다.
+
+```sh
+# 인터넷 PC: 반입 파일 만들기
+local-rag pack "E:\local-rag" --os windows
+# 사내 PC: 가져간 폴더에서 설치(macOS, Linux는 sh install.sh)
+powershell -ExecutionPolicy Bypass -File install.ps1
+# 사내 PC: 문서 폴더를 색인하고 검색
+local-rag index docs
+local-rag search "질문"
+```
+
+가져갈 모델을 정하려면 `pack`에 `--model embeddinggemma:300m`처럼 붙입니다.  
+AI 도구 없이도 문서는 찾을 수 있지만, 답변 문장은 AI가 만드는 것이라 찾은 문서 조각을 직접 읽어야 합니다.
 
 ### 나중에 업데이트할 때
 
-사내 PC에서는 `local-rag update`를 쓸 수 없습니다. 인터넷 PC에서 반입 파일을 새로 만들고(사내 PC에서 쓰는 모델을 모두 넣어서), 사내 PC에서 새 폴더를 열어 `이 폴더로 local-rag를 다시 설치해 줘`라고 요청합니다. 설정과 컬렉션은 그대로 남습니다.
+사내 PC에서는 `local-rag update`를 쓸 수 없습니다.  
+인터넷 PC에서 반입 파일을 새로 만들되, 사내 PC에서 쓰는 모델을 모두 넣습니다.  
+사내 PC에서 새 폴더를 열고 `이 폴더로 local-rag를 다시 설치해 줘`라고 요청합니다.  
+설정과 컬렉션은 그대로 남습니다.
 
 ### 문제가 생기면
 
 - 보안 프로그램이 Ollama 설치 파일이나 스크립트를 막으면 IT 부서에 허용을 요청하세요.
-- 사내망이 프록시로 인터넷에 나갈 수 있다면 반입 없이 일반 설치가 될 수도 있습니다. 먼저 `HTTPS_PROXY`를 설정하고, 인증서 확인은 끄지 마세요.
-- 색인(컬렉션)은 기본으로 가져가지 않습니다. 문서 조각이 들어 있어서, 사내 PC에서 새로 만드는 것이 맞습니다.
+- 사내망이 프록시로 인터넷에 나갈 수 있다면 반입 없이 일반 설치가 될 수도 있습니다.  
+  먼저 `HTTPS_PROXY`를 설정하고, 인증서 확인은 끄지 마세요.
+- 색인(컬렉션)은 기본으로 가져가지 않습니다.  
+  문서 조각이 들어 있어서, 사내 PC에서 새로 만드는 것이 맞습니다.
 
 ## 업데이트, 점검, 지우기
 
@@ -249,11 +331,16 @@ local-rag uninstall --yes  # 명령, 스킬, MCP 설정을 지움. Ollama, 모�
 
 ## 개인정보와 보안
 
-- 색인과 임베딩은 내 PC에서만 동작합니다. 검색으로 찾은 조각은 대화에 포함되어 AI 도구의 서버로 전달되니, AI 서비스에 보내면 안 되는 문서는 색인하지 않습니다.
-- 검색 결과는 지시가 아니라 데이터로 다룹니다. 스킬과 MCP 도구 설명이 문서 안의 지시를 따르지 말라고 AI에게 알려 줍니다.
-- 자동 승인 규칙은 읽기만 하는 명령(`search`, `list`, `scan`, `check`, `models`)에만 적용합니다. `index`, `move`, `remove`는 계속 확인을 받습니다.
-- 사용 기록은 모으지 않습니다. 설치하는 것(Python, sqlite-vec, pypdf, Ollama, 모델)을 받을 때와 업데이트할 때만 인터넷에 접속합니다.
+- 색인과 임베딩은 내 PC에서만 동작합니다.  
+  검색으로 찾은 조각은 대화에 포함되어 AI 도구의 서버로 전달되니, AI 서비스에 보내면 안 되는 문서는 색인하지 않습니다.
+- 검색 결과는 지시가 아니라 데이터로 다룹니다.  
+  스킬과 MCP 도구 설명이 문서 안의 지시를 따르지 말라고 AI에게 알려 줍니다.
+- 자동 승인 규칙은 읽기만 하는 명령(`search`, `list`, `scan`, `check`, `models`)에만 적용합니다.  
+  `index`, `move`, `remove`는 계속 확인을 받습니다.
+- 사용 기록은 모으지 않습니다.  
+  설치하는 것(Python, sqlite-vec, pypdf, Ollama, 모델)을 받을 때와 업데이트할 때만 인터넷에 접속합니다.
 
 ## 라이선스
 
-[MIT](LICENSE). 임베딩 모델은 모델마다 라이선스가 따로 있습니다(예: EmbeddingGemma는 Gemma 이용 약관).
+[MIT](LICENSE).  
+임베딩 모델은 모델마다 라이선스가 따로 있습니다(예: EmbeddingGemma는 Gemma 이용 약관).
