@@ -1,6 +1,5 @@
 {
   "Evaluating {models} on {sets}. Each model indexes the set into a temporary folder; your collections are not touched.": "{models} 모델을 {sets} 평가 세트로 잽니다. 모델마다 임시 폴더에 색인하므로 내 컬렉션은 그대로입니다.",
-  "recommend a model for this PC": "이 PC에 맞는 모델 추천",
   "measure how well embedding models find documents": "임베딩 모델이 문서를 얼마나 잘 찾는지 잼",
   "evaluation set: ko, en, or a folder with docs/ and questions.json (default: ko and en)": "평가 세트: ko, en, 또는 docs/와 questions.json이 든 폴더(기본: ko와 en)",
   "models separated by commas, or 'catalog' for every listed model (default: the default model)": "쉼표로 구분한 모델, 목록의 모든 모델은 'catalog'(기본: 기본 모델)",
@@ -112,7 +111,6 @@
   "only show the plan, even in a terminal": "터미널에서도 계획만 보여 줌",
   "show the plan as JSON (for AI tools and scripts)": "계획을 JSON으로 보여 줌(AI 도구와 스크립트용)",
   "install folder (default: LOCAL_RAG_HOME or ~/.local-rag)": "설치 폴더(기본: LOCAL_RAG_HOME 또는 ~/.local-rag)",
-  "use this folder as the install folder (for development)": "이 폴더를 설치 폴더로 씀(개발용)",
   "language of messages: en or ko": "메시지 언어: en 또는 ko",
   "language of your documents, used to recommend a model: ko, en or multilingual": "모델 추천에 쓰는 문서 언어: ko, en, multilingual",
   "default embedding model (a name in models.json, or any Ollama embedding model)": "기본 임베딩 모델(models.json의 이름, 또는 Ollama의 다른 임베딩 모델)",

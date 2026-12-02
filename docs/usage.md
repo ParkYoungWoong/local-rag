@@ -7,21 +7,27 @@ Most people ask their AI tool with `/local-rag ...` and never type these command
 ## Documents and search
 
 ```text
-local-rag scan <folder> [--ext .md,.pdf] [--exclude pattern] [--model model]
-local-rag index <folder> [--name name] [--desc text] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model model]
-                [--no-project-file]
-local-rag index --name name [--file file,...] [--only pattern] [--rebuild] [--prune] [--dry-run]
-                [--desc text] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model model]
-local-rag search "question" [--name name | --all] [-k 5] [--refresh | --no-refresh] [--json]
+local-rag index [folder] [--desc text] [--name name] [--model model] [--dry-run]
+local-rag search "question" [--name name | --all] [-k 5] [--json]
 local-rag list [--json]
-local-rag move <name> <new folder> [--plan] [--force] [--no-project-file]
 local-rag sync [project folder] [--plan]
+local-rag scan <folder> [--model model]
+local-rag move <name> <new folder> [--plan]
 local-rag remove <name> [--plan | --yes]
-local-rag models [--add model [--default]] [--recommend] [--json]
-local-rag eval [--set ko|en|<folder>] [--models a,b | catalog] [-k 5] [--json] [--save file]
-local-rag mcp
+local-rag models [--add model [--default]] [--json]
+local-rag eval [--set ko|en|<folder>] [--models a,b | catalog] [--json]
 local-rag check
+local-rag mcp
 ```
+
+`<...>` is required and `[...]` is optional. Inside a project most commands need nothing more: `local-rag index docs`, `local-rag search "question"`. Options for unusual cases are listed under "advanced options" in `local-rag <command> --help`:
+
+| Command | Advanced options |
+| --- | --- |
+| `index` | `--ext .md,.pdf`, `--exclude pattern`, `--auto-refresh on/off`, `--file file,...`, `--only pattern`, `--rebuild`, `--prune`, `--no-project-file` |
+| `scan` | `--ext`, `--exclude` |
+| `move` | `--force`, `--no-project-file` |
+| `eval` | `-k 5`, `--save file` |
 
 | Command | What it does |
 | --- | --- |
@@ -115,19 +121,21 @@ local_rag.search("How many vacation days do new employees get?", k=3)
 ## Install and maintenance
 
 ```text
-local-rag install [--yes] [--recommended] [--plan] [--json] [--home folder] [--here]
-                  [--lang en|ko] [--docs ko|en|multilingual] [--model model]
-                  [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
-                  [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
-                  [--openai-base-url URL] [--openai-key-env NAME]
-local-rag update [--plan] [--branch main] [--force]
+local-rag install [--yes] [--recommended] [--plan] [--json] [--lang en|ko] [--docs ko|en|multilingual]
+                  [--model model] [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
+                  [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none]
+local-rag update [--plan] [--force]
 local-rag uninstall [--plan | --yes]
-local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
+local-rag recommend [--docs ko|en|multilingual] [--json]
 local-rag mcp-config [app] [--write]
-local-rag pack <external drive folder> [--os windows,mac] [--model model,...] [--with-indexes] [--no-browser]
-local-rag prepare [--os windows,mac,linux] [--model model,...] [--no-browser]
-local-rag copy-to <folder> [--with-indexes]
+local-rag pack <external drive folder> [--os windows,mac,linux] [--model model,...]
 ```
+
+| Command | Advanced options |
+| --- | --- |
+| `install` | `--home folder`, `--no-browser`, `--openai-base-url URL`, `--openai-key-env NAME` |
+| `update`, `pack` | `--no-browser`; `pack` also `--with-indexes` |
+| `recommend` | `--only a,b` |
 
 Before installing, run the same commands with `python3 local_rag/cli.py ...` from a copy of local-rag, or use `install.sh` / `install.ps1`, which also find or download a suitable Python.
 
@@ -138,9 +146,7 @@ Before installing, run the same commands with `python3 local_rag/cli.py ...` fro
 | `uninstall` | Removes the PATH entry, `LOCAL_RAG_HOME`, the launcher, the skills and the MCP entries. Ollama, models, the install folder with its collections and the auto-approve rules stay. Asks first like `remove` |
 | `recommend` | Detects the CPU, memory, GPU, disk and Ollama version and recommends a model for the documents' language, with alternatives and rough hardware needs |
 | `mcp-config` | Shows the MCP server entry for Claude Desktop, Cursor, VS Code, Gemini CLI, Codex or Claude Code; `--write` adds it |
-| `pack` | Prepares an offline bundle in one go: downloads the files, copies them to the external drive (without other systems' installers), verifies sizes and models, writes a guide file |
-| `prepare` | Collects Ollama installers, the portable Python and model files in `offline/`. Models come from this PC's Ollama when present, otherwise straight from the model registry |
-| `copy-to` | Copies local-rag without `.venv`, `config.json`, indexes (unless `--with-indexes`) and temporary files |
+| `pack` | Prepares an offline bundle in one go: downloads the files, copies them to the external drive (without other systems' installers), verifies sizes and models, writes a guide file. Its two parts still work alone for scripts: `prepare` (collect the files in `offline/`) and `copy-to <folder>` (copy local-rag without `.venv`, `config.json` and indexes) |
 
 What install does, in order: copies the program into the install folder (`~/.local-rag`), creates the virtual environment with sqlite-vec and pypdf, installs or starts Ollama, downloads the models (the default, the ones collections use, the ones carried in an offline bundle), measures the speed into `config.json`, registers the command, installs the skill, adds the auto-approve rules, registers MCP apps, takes over the older kit and imports its indexes, and runs the self-test. With files in `offline/` it does not go online. The progress page (`progress.html`) opens in the browser.
 

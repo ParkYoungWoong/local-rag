@@ -100,7 +100,7 @@ Examples: "set up the RAG of this project", "이 프로젝트 RAG 준비해 줘"
 
 Examples: "which models can I use?", "which model fits my PC?", "switch to Qwen3", "rebuild the docs collection with the default model"
 
-1. `local-rag models` lists the models with maker and country, license, size, rough hardware needs, measured quality, whether they are downloaded and which collections use them. `local-rag models --recommend` (same as `local-rag recommend`) picks a model for this PC's hardware and the documents' language and explains why. Share each model's notes (base model, license, speed).
+1. `local-rag models` lists the models with maker and country, license, size, rough hardware needs, measured quality, whether they are downloaded and which collections use them. `local-rag recommend` picks a model for this PC's hardware and the documents' language and explains why. Share each model's notes (base model, license, speed).
 2. If the model is not downloaded, run `local-rag models --add <model>`; add `--default` if the user wants it for new collections. On a PC without internet, it must come in an offline bundle.
 3. To make only a new collection with this model, add `--model <model>` to the `local-rag index` of job 1.
 4. To switch an existing collection: `local-rag index --name <name> --model <model>`. "The default model" means the one marked default in `local-rag models`. The request is the confirmation: tell the estimated time for re-embedding the whole collection (`local-rag scan`) and proceed. Searching keeps working on the old index meanwhile.

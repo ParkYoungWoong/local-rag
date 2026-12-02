@@ -96,7 +96,6 @@
   "Nothing removed yet. File to remove: {path}\nThe source documents are never removed. To remove it, run `local-rag remove {name} --yes`.": "지우지 않았습니다. 지울 파일: {path}\n원본 문서는 지우지 않습니다. 지우려면 `local-rag remove {name} --yes`를 실행하세요.",
   "Removed the DB file of collection '{name}'. The source documents are untouched.": "컬렉션 '{name}'의 DB 파일을 지웠습니다. 원본 문서는 그대로입니다.",
   "Turn document folders into a local RAG and search them.": "문서 폴더를 로컬 RAG로 만들고 검색합니다.",
-  "show the traceback when an error occurs": "오류가 나면 추적 정보를 보여 줌",
   "show the target files and estimated time without saving": "저장하지 않고 대상 파일과 예상 시간을 보여 줌",
   "create or update a collection": "컬렉션을 만들거나 갱신",
   "embedding model (for a new collection, or to rebuild an existing one with another model)": "임베딩 모델(새 컬렉션, 또는 기존 컬렉션을 다른 모델로 다시 만들 때)",

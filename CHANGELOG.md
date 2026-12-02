@@ -2,6 +2,12 @@
 
 What changed in each version of local-rag. Versions follow [semantic versioning](https://semver.org): the last number goes up for fixes, the middle one for new features that keep everything working, and the first one for changes that break something users or scripts relied on. `local-rag --version` prints the installed version, and `local-rag update` shows the version it moves to.
 
+## 4.2.1 - 2026-12-02
+
+- `--help` lists required arguments, options and advanced options apart, in Korean too, so the few options most people need come first.
+- Options few people need are no longer shown, but still work for existing scripts: `--refresh` and `--no-refresh` of `search` (auto refresh and `local-rag index` cover them), `models --recommend` (same as `local-rag recommend`), `--debug`, `install --here` and `update --branch` (development), `install --no-vscode` (old name of `--no-auto-approve`), the `prepare` and `copy-to` commands (the two parts of `pack`), and the `--yes` that `update` and `move` no longer need.
+- The command reference marks what is required (`<...>`) and optional (`[...]`) and lists the advanced options per command.
+
 ## 4.2.0 - 2026-12-02
 
 Fewer options to type inside a project.

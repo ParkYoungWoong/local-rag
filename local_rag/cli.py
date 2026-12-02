@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 
-TOOL_VERSION = "4.2.0"
+TOOL_VERSION = "4.2.1"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CONFIG_FILE = ROOT / "config.json"
@@ -1827,52 +1827,46 @@ def command_check(_args):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="local-rag", description=tr("Turn document folders into a local RAG and search them."))
-    parser.add_argument("--version", action="version", version=f"local-rag {TOOL_VERSION}")
+    import helptext
+    parser = helptext.new_parser(prog="local-rag", description=tr("Turn document folders into a local RAG and search "
+                                                                  "them."))
+    parser.add_argument("--version", action="version", version=f"local-rag {TOOL_VERSION}",
+                        help=tr("show the version and exit"))
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--debug", action="store_true", help=tr("show the traceback when an error occurs"))
-    commands = parser.add_subparsers(dest="command", required=True)
+    common.add_argument("--debug", action="store_true", help=argparse.SUPPRESS)  # shows the traceback of an error
+    commands = parser.add_subparsers(dest="command", required=True, metavar="<command>", title=tr("commands"))
 
     def command(name, text):
-        return commands.add_parser(name, parents=[common], help=text, description=text)
+        return helptext.subcommand(commands, name, text, parents=[common])
 
     as_json = tr("print as JSON (for scripts and other programs)")
     extensions = tr("file extensions to include, separated by commas (default: every supported type, such as .md,.pdf)")
     excluded = tr("skip files and folders that match this pattern (can be given several times)")
     collection = tr("collection name (see local-rag list)")
 
-    scan = command("scan", tr("show the target files and estimated time without saving"))
-    scan.add_argument("path", help=tr("document folder to look at"))
-    scan.add_argument("--ext", help=extensions)
-    scan.add_argument("--exclude", action="append", help=excluded)
-    scan.add_argument("--model", help=tr("embedding model to estimate the time with (default: the default model)"))
-
     index = command("index", tr("create or update a collection"))
     index.add_argument("path", nargs="?", help=tr("document folder (leave it out and give --name to refresh one "
                                                   "collection, or give neither to refresh the current project's)"))
-    index.add_argument("--name", help=tr("collection name (default: project-folder-hash, such as memo1-wiki-3f9a)"))
+    index._positionals._group_actions.remove(index._actions[-1])
+    index._optionals._group_actions.insert(0, index._actions[-1])
     index.add_argument("--desc", help=tr("what the collection holds, shown in the list and to AI tools"))
-    index.add_argument("--ext", help=extensions)
-    index.add_argument("--exclude", action="append", help=excluded)
-    index.add_argument("--file", action="append", help=tr("re-embed only these files (paths in the source folder, separated "
-                                                          "by commas or given several times)"))
-    index.add_argument("--only", action="append", help=tr("re-embed only files that match this pattern (can be given several "
-                                                          "times)"))
-    index.add_argument("--rebuild", action="store_true", help=tr("embed every file again"))
-    index.add_argument("--prune", action="store_true", help=tr("also remove files that are gone from the source folder when "
-                                                               "more than half are gone"))
-    index.add_argument("--dry-run", action="store_true", help=tr("only show what would change, without saving"))
-    index.add_argument("--auto-refresh", choices=("on", "off"), help=tr("pick up changed files before each search (on) "
-                                                                        "or not (off)"))
+    index.add_argument("--name", help=tr("collection name (default: project-folder-hash, such as memo1-wiki-3f9a)"))
     index.add_argument("--model", help=tr("embedding model (for a new collection, or to rebuild an existing one with another model)"))
-    index.add_argument("--no-project-file", action="store_true",
-                       help=tr("do not write the collection into the project's local-rag.json"))
-
-    sync = command("sync", tr("make the collections in the project's local-rag.json on this PC (create, reconnect, "
-                              "update)"))
-    sync.add_argument("path", nargs="?", help=tr("project folder or its local-rag.json (default: the current folder and "
-                                                 "its parents)"))
-    sync.add_argument("--plan", action="store_true", help=tr("only show what would be done"))
+    index.add_argument("--dry-run", action="store_true", help=tr("only show what would change, without saving"))
+    more = helptext.advanced(index)
+    more.add_argument("--ext", help=extensions)
+    more.add_argument("--exclude", action="append", help=excluded)
+    more.add_argument("--auto-refresh", choices=("on", "off"), help=tr("pick up changed files before each search (on) "
+                                                                       "or not (off)"))
+    more.add_argument("--file", action="append", help=tr("re-embed only these files (paths in the source folder, separated "
+                                                         "by commas or given several times)"))
+    more.add_argument("--only", action="append", help=tr("re-embed only files that match this pattern (can be given several "
+                                                         "times)"))
+    more.add_argument("--rebuild", action="store_true", help=tr("embed every file again"))
+    more.add_argument("--prune", action="store_true", help=tr("also remove files that are gone from the source folder when "
+                                                              "more than half are gone"))
+    more.add_argument("--no-project-file", action="store_true",
+                      help=tr("do not write the collection into the project's local-rag.json"))
 
     search = command("search", tr("find chunks close to a question"))
     search.add_argument("question", help=tr("the question, in plain words"))
@@ -1881,36 +1875,51 @@ def build_parser():
                                           "current project's collections)"))
     target.add_argument("--all", action="store_true", help=tr("search every collection on this PC"))
     search.add_argument("-k", type=int, default=5, help=tr("number of results (default 5)"))
-    refresh = search.add_mutually_exclusive_group()
-    refresh.add_argument("--refresh", action="store_true", help=tr("pick up changed files first, even when auto refresh is "
-                                                                   "off"))
-    refresh.add_argument("--no-refresh", action="store_true", help=tr("search without picking up changed files first"))
     search.add_argument("--json", action="store_true", help=as_json)
+    refresh = search.add_mutually_exclusive_group()
+    refresh.add_argument("--refresh", action="store_true", help=argparse.SUPPRESS)  # pick up changes even when auto refresh is off
+    refresh.add_argument("--no-refresh", action="store_true", help=argparse.SUPPRESS)  # search the index as it is
 
     listing = command("list", tr("list collections"))
     listing.add_argument("--json", action="store_true", help=as_json)
 
+    sync = command("sync", tr("make the collections in the project's local-rag.json on this PC (create, reconnect, "
+                              "update)"))
+    sync.add_argument("path", nargs="?", help=tr("project folder or its local-rag.json (default: the current folder and "
+                                                 "its parents)"))
+    sync._positionals._group_actions.remove(sync._actions[-1])
+    sync._optionals._group_actions.insert(0, sync._actions[-1])
+    sync.add_argument("--plan", action="store_true", help=tr("only show what would be done"))
+
+    scan = command("scan", tr("show the target files and estimated time without saving"))
+    scan.add_argument("path", help=tr("document folder to look at"))
+    scan.add_argument("--model", help=tr("embedding model to estimate the time with (default: the default model)"))
+    more = helptext.advanced(scan)
+    more.add_argument("--ext", help=extensions)
+    more.add_argument("--exclude", action="append", help=excluded)
+
     move = command("move", tr("set the new path after moving a source folder"))
     move.add_argument("name", help=collection)
     move.add_argument("path", help=tr("the folder's new location"))
-    move.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)  # accepted; move runs without it
     move.add_argument("--plan", action="store_true", help=tr("only show what would change"))
-    move.add_argument("--force", action="store_true", help=tr("change it even when no file in the new folder has the same "
-                                                              "content"))
-    move.add_argument("--no-project-file", action="store_true",
+    move.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)  # accepted; move runs without it
+    more = helptext.advanced(move)
+    more.add_argument("--force", action="store_true", help=tr("change it even when no file in the new folder has the same "
+                                                             "content"))
+    more.add_argument("--no-project-file", action="store_true",
                       help=tr("do not write the new folder into the project's local-rag.json"))
 
     remove = command("remove", tr("remove a collection (source documents stay)"))
     remove.add_argument("name", help=collection)
-    remove.add_argument("--yes", action="store_true", help=tr("remove without asking"))
     remove.add_argument("--plan", action="store_true", help=tr("only show what would be removed"))
+    remove.add_argument("--yes", action="store_true", help=tr("remove without asking"))
 
     models = command("models", tr("available and downloaded embedding models"))
     models.add_argument("--add", metavar=tr("MODEL"),
                         help=tr("download a model (uses the offline bundle file if there is one)"))
     models.add_argument("--default", action="store_true", help=tr("with --add, make it the default model"))
-    models.add_argument("--recommend", action="store_true", help=tr("recommend a model for this PC"))
     models.add_argument("--json", action="store_true", help=as_json)
+    models.add_argument("--recommend", action="store_true", help=argparse.SUPPRESS)  # same as `local-rag recommend`
 
     command("check", tr("check the installation on this PC"))
 
@@ -1919,21 +1928,21 @@ def build_parser():
                           help=tr("evaluation set: ko, en, or a folder with docs/ and questions.json (default: ko and en)"))
     evaluate.add_argument("--models", help=tr("models separated by commas, or 'catalog' for every listed model "
                                               "(default: the default model)"))
-    evaluate.add_argument("-k", type=int, default=5, help=tr("a question counts as found when the right document is in "
-                                                             "the first K results (default 5)"))
     evaluate.add_argument("--json", action="store_true", help=as_json)
-    evaluate.add_argument("--save", help=tr("also write the results to this JSON file"))
+    more = helptext.advanced(evaluate)
+    more.add_argument("-k", type=int, default=5, help=tr("a question counts as found when the right document is in "
+                                                         "the first K results (default 5)"))
+    more.add_argument("--save", help=tr("also write the results to this JSON file"))
 
     command("mcp", tr("run the MCP server over stdio (for MCP apps)"))
     for name, text in (("install", tr("install or update local-rag on this PC (see `local-rag install --help`)")),
-                       ("uninstall", tr("remove local-rag from this PC")),
                        ("update", tr("install the latest local-rag, keeping settings and collections")),
+                       ("uninstall", tr("remove local-rag from this PC")),
                        ("recommend", tr("recommend an embedding model for this PC")),
                        ("mcp-config", tr("show or write the MCP server entry for an app")),
-                       ("prepare", tr("download offline bundle files")),
                        ("pack", tr("prepare an offline bundle on an external drive")),
-                       ("copy-to", tr("copy the install folder"))):
-        commands.add_parser(name, help=text, add_help=False)
+                       ("prepare", None), ("copy-to", None)):
+        commands.add_parser(name, add_help=False, **({} if text is None else {"help": text}))
     return parser
 
 

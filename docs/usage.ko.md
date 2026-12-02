@@ -7,21 +7,27 @@
 ## 문서와 검색
 
 ```text
-local-rag scan <폴더> [--ext .md,.pdf] [--exclude 패턴] [--model 모델]
-local-rag index <폴더> [--name 이름] [--desc 설명] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model 모델]
-                [--no-project-file]
-local-rag index --name 이름 [--file 파일,...] [--only 패턴] [--rebuild] [--prune] [--dry-run]
-                [--desc 설명] [--ext ...] [--exclude ...] [--auto-refresh on|off] [--model 모델]
-local-rag search "질문" [--name 이름 | --all] [-k 5] [--refresh | --no-refresh] [--json]
+local-rag index [폴더] [--desc 설명] [--name 이름] [--model 모델] [--dry-run]
+local-rag search "질문" [--name 이름 | --all] [-k 5] [--json]
 local-rag list [--json]
-local-rag move <이름> <새 폴더> [--plan] [--force] [--no-project-file]
 local-rag sync [프로젝트 폴더] [--plan]
+local-rag scan <폴더> [--model 모델]
+local-rag move <이름> <새 폴더> [--plan]
 local-rag remove <이름> [--plan | --yes]
-local-rag models [--add 모델 [--default]] [--recommend] [--json]
-local-rag eval [--set ko|en|<폴더>] [--models a,b | catalog] [-k 5] [--json] [--save 파일]
-local-rag mcp
+local-rag models [--add 모델 [--default]] [--json]
+local-rag eval [--set ko|en|<폴더>] [--models a,b | catalog] [--json]
 local-rag check
+local-rag mcp
 ```
+
+`<...>`는 필수, `[...]`는 선택입니다. 프로젝트 안에서는 대부분 더 붙일 것이 없습니다: `local-rag index docs`, `local-rag search "질문"`. 드물게 쓰는 옵션은 `local-rag <명령> --help`의 '고급 옵션'에 있습니다.
+
+| 명령 | 고급 옵션 |
+| --- | --- |
+| `index` | `--ext .md,.pdf`, `--exclude 패턴`, `--auto-refresh on/off`, `--file 파일,...`, `--only 패턴`, `--rebuild`, `--prune`, `--no-project-file` |
+| `scan` | `--ext`, `--exclude` |
+| `move` | `--force`, `--no-project-file` |
+| `eval` | `-k 5`, `--save 파일` |
 
 | 명령 | 하는 일 |
 | --- | --- |
@@ -115,19 +121,21 @@ local_rag.search("신입 사원 연차는 며칠이야?", k=3)
 ## 설치와 관리
 
 ```text
-local-rag install [--yes] [--recommended] [--plan] [--json] [--home 폴더] [--here]
-                  [--lang en|ko] [--docs ko|en|multilingual] [--model 모델]
-                  [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
-                  [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none] [--no-browser]
-                  [--openai-base-url URL] [--openai-key-env 이름]
-local-rag update [--plan] [--branch main] [--force]
+local-rag install [--yes] [--recommended] [--plan] [--json] [--lang en|ko] [--docs ko|en|multilingual]
+                  [--model 모델] [--agents agents,claude,copilot] [--auto-approve | --no-auto-approve]
+                  [--mcp claude-desktop,cursor,vscode,gemini,codex,claude-code|none]
+local-rag update [--plan] [--force]
 local-rag uninstall [--plan | --yes]
-local-rag recommend [--docs ko|en|multilingual] [--only a,b] [--json]
+local-rag recommend [--docs ko|en|multilingual] [--json]
 local-rag mcp-config [앱] [--write]
-local-rag pack <외장 드라이브 폴더> [--os windows,mac] [--model 모델,...] [--with-indexes] [--no-browser]
-local-rag prepare [--os windows,mac,linux] [--model 모델,...] [--no-browser]
-local-rag copy-to <폴더> [--with-indexes]
+local-rag pack <외장 드라이브 폴더> [--os windows,mac,linux] [--model 모델,...]
 ```
+
+| 명령 | 고급 옵션 |
+| --- | --- |
+| `install` | `--home 폴더`, `--no-browser`, `--openai-base-url URL`, `--openai-key-env 이름` |
+| `update`, `pack` | `--no-browser`, `pack`은 `--with-indexes`도 |
+| `recommend` | `--only a,b` |
 
 설치하기 전에는 local-rag 사본에서 `python3 local_rag/cli.py ...`로 같은 명령을 쓰거나, 알맞은 Python을 찾거나 받아 주는 `install.sh`, `install.ps1`을 씁니다.
 
@@ -138,9 +146,7 @@ local-rag copy-to <폴더> [--with-indexes]
 | `uninstall` | PATH, `LOCAL_RAG_HOME`, 실행 파일, 스킬, MCP 등록을 지움. Ollama, 모델, 컬렉션이 든 설치 폴더, 자동 승인 규칙은 남김. `remove`처럼 먼저 물어봄 |
 | `recommend` | CPU, 메모리, GPU, 디스크, Ollama 버전을 보고 문서 언어에 맞는 모델을 대안, 대략적인 권장 사양과 함께 추천 |
 | `mcp-config` | Claude Desktop, Cursor, VS Code, Gemini CLI, Codex, Claude Code에 넣을 MCP 서버 설정을 보여 줌. `--write`면 직접 넣음 |
-| `pack` | 반입 준비를 한 번에: 재료 받기, 외장 드라이브로 복사(다른 운영체제의 설치 파일은 뺌), 크기와 모델 확인, 안내 파일 작성 |
-| `prepare` | `offline/`에 Ollama 설치 파일, 휴대용 Python, 모델 파일을 모음. 모델은 이 PC의 Ollama에 있으면 복사하고, 없으면 모델 저장소에서 직접 받음 |
-| `copy-to` | `.venv`, `config.json`, 색인(`--with-indexes`가 없으면), 임시 파일을 빼고 복사 |
+| `pack` | 반입 준비를 한 번에: 재료 받기, 외장 드라이브로 복사(다른 운영체제의 설치 파일은 뺌), 크기와 모델 확인, 안내 파일 작성. 두 단계는 스크립트용으로 따로도 됨: `prepare`(`offline/`에 파일 모으기), `copy-to <폴더>`(`.venv`, `config.json`, 색인을 빼고 복사) |
 
 설치 순서: 프로그램을 설치 폴더(`~/.local-rag`)로 복사, sqlite-vec와 pypdf가 든 가상 환경, Ollama 설치나 실행, 모델 받기(기본 모델, 컬렉션이 쓰는 모델, 반입한 모델), 속도를 재서 `config.json`에 저장, 명령 등록, 스킬 설치, 자동 승인 규칙, MCP 앱 등록, 예전 키트 인계와 색인 가져오기, 자체 시험. `offline/`에 파일이 있으면 인터넷에 접속하지 않습니다. 진행 상황 화면(`progress.html`)이 브라우저에 열립니다.
 

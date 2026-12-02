@@ -3482,18 +3482,21 @@ def run_job(args, work):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="local-rag", description=tr("local-rag installer"))
-    commands = parser.add_subparsers(dest="command", required=True)
+    import helptext
+    parser = helptext.new_parser(prog="local-rag", description=tr("local-rag installer"))
+    commands = parser.add_subparsers(dest="command", required=True, metavar="<command>", title=tr("commands"))
 
     def command(name, text):
-        return commands.add_parser(name, help=text, description=text)
+        return helptext.subcommand(commands, name, text)
 
     as_json = tr("print as JSON (for scripts and other programs)")
     no_browser = tr("do not open the progress page in a browser")
     with_indexes = tr("also carry this PC's indexes (they hold pieces of your documents)")
+    carry_models = tr("models to carry (several separated by commas, the first is the default)")
     command("check", tr("check the installation on this PC"))
     models = command("models", tr("available and downloaded embedding models"))
     models.add_argument("--json", action="store_true", help=as_json)
+
     install = command("install", tr("install or update local-rag on this PC"))
     install.add_argument("--yes", "-y", action="store_true", help=tr("install without asking (otherwise only a plan, or "
                                                                     "questions in a terminal)"))
@@ -3501,62 +3504,75 @@ def build_parser():
                          help=tr("use the values recommended for this PC for every option not given"))
     install.add_argument("--plan", action="store_true", help=tr("only show the plan, even in a terminal"))
     install.add_argument("--json", action="store_true", help=tr("show the plan as JSON (for AI tools and scripts)"))
-    install.add_argument("--home", help=tr("install folder (default: LOCAL_RAG_HOME or ~/.local-rag)"))
-    install.add_argument("--here", action="store_true", help=tr("use this folder as the install folder (for development)"))
     install.add_argument("--lang", help=tr("language of messages: en or ko"))
     install.add_argument("--docs", help=tr("language of your documents, used to recommend a model: ko, en or multilingual"))
     install.add_argument("--model", help=tr("default embedding model (a name in models.json, or any Ollama embedding model)"))
     install.add_argument("--agents", help=tr("skill folders, separated by commas: agents, claude, copilot (default: all)"))
     approve = install.add_mutually_exclusive_group()
     approve.add_argument("--auto-approve", action="store_true", help=tr("add auto-approve rules for read-only commands"))
-    approve.add_argument("--no-auto-approve", "--no-vscode", dest="no_auto_approve", action="store_true",
+    approve.add_argument("--no-auto-approve", dest="no_auto_approve", action="store_true",
                          help=tr("do not add auto-approve rules"))
+    approve.add_argument("--no-vscode", dest="no_auto_approve", action="store_true", help=argparse.SUPPRESS)  # old name
     install.add_argument("--mcp", help=tr("MCP apps to register, separated by commas, or none: claude-desktop, cursor, "
                                           "vscode, gemini, codex, claude-code"))
-    install.add_argument("--no-browser", action="store_true", help=no_browser)
-    install.add_argument("--openai-base-url", help=tr("URL of an OpenAI-compatible embedding server, for models named "
-                                                      "openai:<name> (default https://api.openai.com/v1)"))
-    install.add_argument("--openai-key-env", help=tr("environment variable that holds its API key (default OPENAI_API_KEY)"))
-    add_model = command("add-model", tr("download a model (uses the offline bundle file if there is one)"))
-    add_model.add_argument("model", help=tr("model name, such as embeddinggemma:300m"))
-    add_model.add_argument("--default", action="store_true", help=tr("make it the default model"))
-    recommend_parser = command("recommend", tr("recommend an embedding model for this PC"))
-    recommend_parser.add_argument("--docs", choices=DOCS_CHOICES,
-                                  help=tr("language of your documents, used to recommend a model: ko, en or multilingual"))
-    recommend_parser.add_argument("--only", help=tr("choose only among these models (comma separated)"))
-    recommend_parser.add_argument("--json", action="store_true", help=as_json)
-    mcp_parser = command("mcp-config", tr("show or write the MCP server entry for an app"))
-    mcp_parser.add_argument("client", nargs="?", help=tr("app: claude-desktop, cursor, vscode, gemini, codex or claude-code "
-                                                         "(default: every app)"))
-    mcp_parser.add_argument("--write", action="store_true", help=tr("add the entry to the app's settings (a backup is "
-                                                                    "kept)"))
+    more = helptext.advanced(install)
+    more.add_argument("--home", help=tr("install folder (default: LOCAL_RAG_HOME or ~/.local-rag)"))
+    more.add_argument("--no-browser", action="store_true", help=no_browser)
+    more.add_argument("--openai-base-url", help=tr("URL of an OpenAI-compatible embedding server, for models named "
+                                                   "openai:<name> (default https://api.openai.com/v1)"))
+    more.add_argument("--openai-key-env", help=tr("environment variable that holds its API key (default OPENAI_API_KEY)"))
+    install.add_argument("--here", action="store_true", help=argparse.SUPPRESS)  # this folder is the install (development)
+
     update = command("update", tr("install the latest local-rag, keeping settings and collections"))
-    update.add_argument("--yes", "-y", action="store_true", help=argparse.SUPPRESS)  # accepted; update runs without it
     update.add_argument("--plan", action="store_true", help=tr("only show the plan"))
-    update.add_argument("--branch", help=tr("install from this branch of the repository (default main)"))
     update.add_argument("--force", action="store_true", help=tr("install again even when the latest version is already "
                                                                 "installed"))
     update.add_argument("--no-browser", action="store_true", help=no_browser)
-    default_os = "windows," + current_os() if current_os() != "windows" else "windows"
-    prepare = command("prepare", tr("download offline bundle files"))
-    prepare.add_argument("--os", default=default_os, help=tr("systems of the PCs to install on, separated by commas: "
-                                                             "windows, mac, linux (default {default})", default=default_os))
-    prepare.add_argument("--model", help=tr("models to carry (several separated by commas, the first is the default)"))
-    prepare.add_argument("--no-browser", action="store_true", help=no_browser)
+    update.add_argument("--yes", "-y", action="store_true", help=argparse.SUPPRESS)  # accepted; update runs without it
+    update.add_argument("--branch", help=argparse.SUPPRESS)  # another branch of the repository (development)
+
+    uninstall = command("uninstall", tr("remove local-rag from this PC"))
+    uninstall.add_argument("--plan", action="store_true", help=tr("only show what would be removed"))
+    uninstall.add_argument("--yes", "-y", action="store_true", help=tr("remove without asking"))
+
+    recommend_parser = command("recommend", tr("recommend an embedding model for this PC"))
+    recommend_parser.add_argument("--docs", choices=DOCS_CHOICES,
+                                  help=tr("language of your documents, used to recommend a model: ko, en or multilingual"))
+    recommend_parser.add_argument("--json", action="store_true", help=as_json)
+    more = helptext.advanced(recommend_parser)
+    more.add_argument("--only", help=tr("choose only among these models (comma separated)"))
+
+    mcp_parser = command("mcp-config", tr("show or write the MCP server entry for an app"))
+    mcp_parser.add_argument("client", nargs="?", help=tr("app: claude-desktop, cursor, vscode, gemini, codex or claude-code "
+                                                         "(default: every app)"))
+    mcp_parser._positionals._group_actions.remove(mcp_parser._actions[-1])
+    mcp_parser._optionals._group_actions.insert(0, mcp_parser._actions[-1])
+    mcp_parser.add_argument("--write", action="store_true", help=tr("add the entry to the app's settings (a backup is "
+                                                                    "kept)"))
+
     pack = command("pack", tr("prepare an offline bundle in one go: download files, copy to an external drive, verify, "
                               "write the guide file"))
     pack.add_argument("destination", help=tr("folder on the external drive, such as E:\\local-rag"))
     pack.add_argument("--os", default="windows", help=tr("systems of the PCs to install on, separated by commas: "
                                                          "windows, mac, linux (default {default})", default="windows"))
-    pack.add_argument("--model", help=tr("models to carry (several separated by commas, the first is the default)"))
-    pack.add_argument("--with-indexes", action="store_true", help=with_indexes)
-    pack.add_argument("--no-browser", action="store_true", help=no_browser)
+    pack.add_argument("--model", help=carry_models)
+    more = helptext.advanced(pack)
+    more.add_argument("--with-indexes", action="store_true", help=with_indexes)
+    more.add_argument("--no-browser", action="store_true", help=no_browser)
+
+    # Parts of pack, kept for scripts: collect the files only, or copy the install folder only.
+    default_os = "windows," + current_os() if current_os() != "windows" else "windows"
+    prepare = command("prepare", tr("download offline bundle files"))
+    prepare.add_argument("--os", default=default_os, help=tr("systems of the PCs to install on, separated by commas: "
+                                                             "windows, mac, linux (default {default})", default=default_os))
+    prepare.add_argument("--model", help=carry_models)
+    prepare.add_argument("--no-browser", action="store_true", help=no_browser)
     copy = command("copy-to", tr("copy the install folder"))
     copy.add_argument("destination", help=tr("folder to copy to"))
     copy.add_argument("--with-indexes", action="store_true", help=with_indexes)
-    uninstall = command("uninstall", tr("remove local-rag from this PC"))
-    uninstall.add_argument("--yes", "-y", action="store_true", help=tr("remove without asking"))
-    uninstall.add_argument("--plan", action="store_true", help=tr("only show what would be removed"))
+    add_model = command("add-model", tr("download a model (uses the offline bundle file if there is one)"))
+    add_model.add_argument("model", help=tr("model name, such as embeddinggemma:300m"))
+    add_model.add_argument("--default", action="store_true", help=tr("make it the default model"))
     return parser
 
 

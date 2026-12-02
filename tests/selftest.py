@@ -548,7 +548,8 @@ def help_checks():
         for action in parser._actions:
             if isinstance(action, argparse._SubParsersAction):
                 for name, sub in action.choices.items():
-                    if sub.add_help and not sub.description:
+                    has_help = any(isinstance(item, argparse._HelpAction) for item in sub._actions)
+                    if has_help and not sub.description:
                         missing.append(" ".join(path + [name]))
                     walk(sub, path + [name])
             elif action.help is None:
@@ -560,7 +561,8 @@ def help_checks():
     for parser in (rag.build_parser(), kit.build_parser()):
         for action in parser._actions:
             if isinstance(action, argparse._SubParsersAction):
-                texts += [sub.format_help() for sub in action.choices.values() if sub.add_help]
+                texts += [sub.format_help() for sub in action.choices.values()
+                          if any(isinstance(item, argparse._HelpAction) for item in sub._actions)]
     check(tr("46. Every command has a description and every option a help text in --help"), not missing and texts,
           ", ".join(missing))
 
